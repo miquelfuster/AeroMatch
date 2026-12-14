@@ -1,26 +1,10 @@
 # AeroMatch
 
-AeroMatch es una práctica de Estructura de Datos y Algoritmos II de segundo curso de Ingeniería Matemática en la Universidad Alfonso X el Sabio. Compara tres estrategias de asignación de aviones a puertas mediante datos simulados y una interfaz web local.
-
-## Problema
-
-El coste de asignar el avión \(i\) a la puerta \(j\) es la suma de los pasajeros de salida multiplicados por la distancia a la salida y los pasajeros en conexión multiplicados por la distancia a conexiones. La unidad es pasajero-metros. El objetivo es minimizar el coste total y dar exactamente una puerta a cada avión. Una puerta admite como máximo un avión, debe estar disponible y debe aceptar su tamaño.
-
-Para formar la matriz cuadrada se descartan las puertas ocupadas y, si sobran puertas disponibles, se añaden filas ficticias de coste cero. Si faltan puertas disponibles, el problema es inviable. Las parejas incompatibles se penalizan con `M = n * coste_maximo_valido + 1`. Como todos los costes válidos son enteros no negativos, cualquier asignación que contenga `M` cuesta más que una asignación completamente compatible.
-
-## Algoritmos
-
-| Algoritmo | Función en la práctica | Tiempo, caso peor | Espacio auxiliar |
-|---|---|---|---|
-| Fuerza bruta | Enumera permutaciones y sirve como referencia exacta para matrices pequeñas. Se ejecuta hasta 8 filas. | `O(n · n!)` | `O(n)` |
-| Greedy | Elige la puerta libre más barata para cada avión en orden. Sirve de referencia rápida y puede bloquearse aunque exista una solución. | `O(n²)` | `O(n)` |
-| Método húngaro | Encuentra un óptimo mediante reducciones, caminos aumentantes, cobertura mínima de ceros y ajustes. | `O(n⁴)` | `O(n²)` |
-
-`n` es el orden de la matriz cuadrada. El espacio auxiliar excluye la entrada. En el húngaro, cada búsqueda y ajuste cuesta `O(n²)`. Entre dos aumentos hay como máximo `O(n)` ajustes y se realizan `n` aumentos. La traza didáctica guarda copias y se desactiva al medir.
+Práctica de Estructura de Datos y Algoritmos II de segundo curso de Ingeniería Matemática en la Universidad Alfonso X el Sabio. AeroMatch compara tres algoritmos para asignar aviones a puertas y minimizar la distancia total recorrida por los pasajeros. Los datos son simulados.
 
 ## Instalación y ejecución
 
-Comandos para PowerShell desde la carpeta del proyecto. Se comprobó con Python 3.12 y las versiones fijadas en `requirements.txt`.
+Ejecuta estos comandos desde la carpeta del proyecto con Python 3.12 y PowerShell.
 
 ```powershell
 python -m venv .venv
@@ -28,7 +12,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-La web está disponible en `http://127.0.0.1:8501`. En Linux y macOS se puede sustituir el ejecutable del entorno por `./.venv/bin/python`.
+Si ya existe el entorno local, omite su creación. La web se abre en [localhost:8501](http://127.0.0.1:8501). En Linux o macOS, usa `./.venv/bin/python` como ejecutable del entorno. Streamlit proporciona la web, pandas las tablas y Altair la gráfica de tiempos.
 
 ```powershell
 .\.venv\Scripts\python.exe main.py
@@ -36,28 +20,35 @@ La web está disponible en `http://127.0.0.1:8501`. En Linux y macOS se puede su
 .\.venv\Scripts\python.exe comparacion.py
 ```
 
-La simulación incluye siete escenarios y generación por semilla. El laboratorio húngaro muestra los pasos reales de dos ejemplos. El análisis de eficiencia ejecuta las mediciones cuando se pulsa el botón y utiliza las mismas instancias para todos los métodos.
+`main.py` resuelve los siete escenarios por terminal. `pruebas.py` comprueba restricciones, trazas, reproducibilidad y las 19 683 matrices ternarias de orden 3. `comparacion.py` ejecuta la comparación completa con varias semillas y los escenarios con restricciones.
 
-## Resultado de referencia
+## Modelo matemático
 
-| Método | Asignación | Coste en pasajero-metros |
-|---|---|---:|
-| Greedy | A → G1, B → G2, C → G3 | 71 000 |
-| Fuerza bruta y húngaro | A → G2, B → G1, C → G3 | 61 000 |
+```text
+C[i][j] = pasajeros_salida[i] * distancia_salida[j]
+        + pasajeros_conexion[i] * distancia_conexion[j]
+```
 
-La reducción sobre Greedy es del **14,08 %**. La brecha de Greedy sobre el óptimo es del **16,39 %**. La validación incluye 130 escenarios con una enumeración directa independiente y 126 matrices cuadradas. La comparación predeterminada usa tres semillas y cinco repeticiones por algoritmo e instancia. Se registra la mediana de los tiempos, excluyendo la generación de datos y su presentación.
+Se minimiza la suma de costes en pasajero-metros. Cada avión recibe una puerta y cada puerta admite a lo sumo un avión. Se excluyen las puertas ocupadas. Si quedan menos puertas que aviones, el recuento basta para detectar que no hay solución. Si sobran puertas, se añaden filas ficticias de coste cero hasta formar una matriz cuadrada.
 
-## Archivos
+Cada incompatibilidad de tamaño se representa con una X y se calcula como `M = n * coste_maximo_valido + 1`, donde `n` es el orden de la matriz. Si no hay costes válidos, el máximo vale cero. Una asignación válida cuesta como máximo `M - 1`, de modo que un óptimo que incluya una X demuestra la inviabilidad.
 
-- `app.py` y `.streamlit/config.toml` contienen la interfaz y su configuración visual y local.
-- `datos.py` define los escenarios, la compatibilidad y las matrices de costes.
-- `algoritmos.py` contiene los métodos de asignación y su validación.
-- `main.py`, `comparacion.py` y `pruebas.py` ejecutan los ejemplos, los experimentos y las comprobaciones.
-- `visualizacion.py` conserva temporalmente la interfaz anterior en Tkinter.
-- `requirements.txt` define las dependencias directas de la web.
+## Algoritmos y comparación
 
-## Límites
+| Algoritmo | Procedimiento | Tiempo, peor caso | Espacio auxiliar sin traza |
+|---|---|---|---|
+| Fuerza bruta | Enumera las permutaciones con `itertools.permutations` y elige la de menor coste. | O(n · n!) | O(n) |
+| Greedy | Recorre las filas en orden y elige la puerta libre de menor coste en la matriz penalizada. | O(n²) | O(n) |
+| Método húngaro | Reduce filas y columnas, empareja ceros por caminos aumentantes, cubre los ceros con el mínimo de líneas y ajusta con el mínimo descubierto. Calcula el coste final en la matriz original. | O(n⁴) | O(n²) |
 
-El modelo cubre una única franja con disponibilidad fija y distancias simuladas. El simulador admite hasta 10 aviones y 12 puertas. Se trata de un modelo docente. Sus tiempos dependen del equipo y de las instancias sintéticas utilizadas.
+Un bloqueo de Greedy puede deberse a sus decisiones previas. En el aeropuerto original da **71 000** y los dos métodos exactos dan **61 000**. La reducción del **14,08 %** se calcula sobre el coste de Greedy. La brecha del **16,39 %** se calcula sobre el óptimo.
 
-El desarrollo y la revisión del código contaron con asistencia de IA. La exposición y cualquier declaración académica formal deben ajustarse a las normas de la asignatura.
+El método húngaro de clase hace búsquedas y ajustes de O(n²). Cada ajuste sin aumento amplía el conjunto alcanzable. Con hasta O(n) ajustes por aumento y n aumentos se obtiene la cota O(n⁴).
+
+En la web se usan los órdenes 3, 5, 7, 8, 10 y 20, con opción de incluir 50 y 100. Cada par de semilla y tamaño genera una matriz independiente, común a los tres métodos. Se toma la mediana de tres tiempos con `perf_counter()`, con la semilla 2026. La generación, la traza y la presentación quedan fuera del cronómetro. Los tiempos dependen del equipo.
+
+## Límites y autoría
+
+Fuerza bruta admite hasta ocho filas. El simulador permite generar hasta diez aviones y doce puertas. La disponibilidad es fija en cada ejecución y los datos editados viven en la sesión. La brecha porcentual queda como `n/d` cuando falta un coste válido o el óptimo vale cero.
+
+El desarrollo y la revisión contaron con asistencia de Codex. La exposición y cualquier declaración académica formal deben ajustarse a las normas de la asignatura.

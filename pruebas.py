@@ -1,9 +1,9 @@
-from itertools import permutations
+from itertools import permutations, product
 from random import Random
 
 from algoritmos import fuerza_bruta, greedy, hungaro, resolver_asignacion
-from comparacion import calcular_brecha, resultados_experimento
-from datos import calcular_matriz_costes, escenarios, es_compatible, generar_datos, preparar_matriz, validar_datos
+from comparacion import calcular_brecha, generar_matriz, porcentaje, resultados_experimento, validar_optimo
+from datos import calcular_matriz_costes, escenarios, es_compatible, generar_datos, preparar_matriz, validar_datos, validar_manual
 
 
 def coste_referencia(aviones, puertas):
@@ -93,9 +93,12 @@ def comprobar_pasos_hungaro():
     assert (asignacion, coste) == hungaro(matriz) == ([1, 0, 2], 5)
     assert pasos[1]["matriz"] == [[3, 0, 2], [2, 0, 5], [1, 0, 0]]
     assert pasos[2]["matriz"] == [[2, 0, 2], [1, 0, 5], [0, 0, 0]]
-    for cobertura, ajuste in zip(pasos, pasos[1:]):
+    for cobertura, minimo, ajuste in zip(pasos, pasos[1:], pasos[2:]):
         if cobertura["titulo"] == "Cobertura mínima":
             assert cobertura["cobertura"] == ([False, False, True], [False, True, False])
+            assert minimo["titulo"] == "Menor valor descubierto"
+            assert minimo["matriz"] == cobertura["matriz"]
+            assert minimo["minimo"] == 1
             assert ajuste["titulo"] == "Ajuste de la matriz"
             assert ajuste["minimo"] == 1
             assert ajuste["matriz"] == [[1, 0, 1], [0, 0, 4], [0, 1, 0]]
@@ -121,18 +124,93 @@ def comprobar_validacion_y_experimentos():
     assert resolver_asignacion(hungaro, [[1, 2]], [0], 1, 3)[:3] == (None, None, None)
     assert resolver_asignacion(hungaro, [[-1]], [0], 1, 3)[:3] == (None, None, None)
 
+    def desconocido(matriz):
+        raise AssertionError("El algoritmo desconocido no debe ejecutarse.")
+
+    for prohibitivo in (1, 2):
+        assert resolver_asignacion(desconocido, [[1]], [0], 1, prohibitivo) == (
+            None, None, None, "Algoritmo desconocido"
+        )
+
     datos1 = generar_datos(3, 6, Random(2026), con_restricciones=True)
     datos2 = generar_datos(3, 6, Random(2026), con_restricciones=True)
     assert datos1 == datos2
     filas = list(resultados_experimento(2026, [3, 9], 1))
     assert filas[0][2] == filas[0][3][1][1] == filas[0][3][2][1]
-    assert filas[1][3][1][1:] == (None, None, "Omitida por coste computacional")
+    assert filas[1][3][1][1:3] == (None, None)
+    assert "omitida" in filas[1][3][1][3]
+    assert validar_datos([["A", 1001, 0, 1]], puertas)
+    assert validar_datos(aviones, [["G", 0, 10001, 1, True]])
+    assert resolver_asignacion(hungaro, [[0]], [-1], 1, 1)[0] is None
+    assert resolver_asignacion(hungaro, [[0, 0], [0, 0]], [1, 1], 2, 1)[0] is None
+    for tamanos in ([3, 5], [5], [5, 3], [1, 5, 3, 5]):
+        for n, _, optimo, resultados in resultados_experimento(2026, tamanos, 1):
+            matriz = generar_matriz(n, 2026)
+            assert matriz == calcular_matriz_costes(*generar_datos(n, n, Random(f"2026:{n}")))
+            assert hungaro(matriz)[1] == optimo
+            assert greedy(matriz)[1] == resultados[0][1]
+            if n == 5:
+                assert optimo == 168316
+    for coste in (None, 42):
+        try:
+            validar_optimo({"Fuerza bruta": ([0], 10, 0.1, ""), "Método húngaro": (None, coste, 0.1, "")})
+        except ValueError as error:
+            assert "discrepan" in str(error)
+        else:
+            assert False, "Se aceptó una discrepancia"
+
+
+def comprobar_manual():
+    _, aviones, puertas = escenarios[0]
+    assert validar_manual(aviones, puertas, [1, 0, 2]) == ([1, 0, 2], 61000, [])
+    assert validar_manual(aviones, puertas, [0, 1, 2]) == ([0, 1, 2], 71000, [])
+    assert validar_manual(aviones, puertas, [0, 0, 2])[:2] == ([None, None, 2], 21000)
+    for elecciones in ([], [0, 1], [0, 1, None], [0, 0, 1], [0, 1, 3], [-1, 1, 0], [True, 0, 2]):
+        assert validar_manual(aviones, puertas, elecciones)[2]
+    assert "ocupada" in validar_manual(*escenarios[3][1:], [1, 0, 3])[2][0]
+    assert "incompatible" in validar_manual(*escenarios[4][1:], [0, 1])[2][0]
+    assert validar_manual([["A", 0, 0, 1]], puertas, [0]) == ([0], 0, [])
+
+
+def comprobar_traza(matriz):
+    pasos = []
+    copia = [fila[:] for fila in matriz]
+    assert hungaro(matriz, pasos) == hungaro(matriz)
+    assert matriz == copia
+    n = len(matriz)
+    for k, paso in enumerate(pasos):
+        if paso["titulo"] == "Emparejamiento de ceros":
+            elegidas = [(i, j) for i, j in enumerate(paso["asignacion"]) if j >= 0]
+            assert len(elegidas) == len({j for i, j in elegidas})
+            assert all(paso["matriz"][i][j] == 0 for i, j in elegidas)
+        if paso["titulo"] != "Cobertura mínima":
+            continue
+        filas, columnas = paso["cobertura"]
+        parejas = [(i, j) for i, j in enumerate(paso["asignacion"]) if j != -1]
+        assert sum(filas) + sum(columnas) == len(parejas) == len(set(j for i, j in parejas))
+        antes = paso["matriz"]
+        assert all(antes[i][j] == 0 for i, j in parejas)
+        assert all(filas[i] or columnas[j] for i in range(n) for j in range(n) if antes[i][j] == 0)
+        minimo, ajuste = pasos[k + 1:k + 3]
+        valor = min(antes[i][j] for i in range(n) for j in range(n) if not filas[i] and not columnas[j])
+        assert minimo["matriz"] == antes
+        assert minimo["cobertura"] == (filas, columnas)
+        assert minimo["minimo"] == ajuste["minimo"] == valor > 0
+        for i in range(n):
+            for j in range(n):
+                cambio = (filas[i] + columnas[j] - 1) * valor
+                assert ajuste["matriz"][i][j] == antes[i][j] + cambio
+    pasos[0]["matriz"][0][0] = -1
+    assert matriz == copia == pasos[-1]["matriz"]
+    assert all(paso["matriz"][0][0] >= 0 for paso in pasos[1:])
 
 
 def ejecutar_pruebas():
     resultados = [comprobar_escenario(aviones, puertas) for _, aviones, puertas in escenarios]
     assert resultados[0][0][:2] == ([0, 1, 2], 71000)
     assert resultados[0][1][:2] == resultados[0][2][:2] == ([1, 0, 2], 61000)
+    assert porcentaje(71000 - 61000, 71000) == "14,08"
+    assert calcular_brecha(71000, 61000) == "16,39"
     assert resultados[1][2][:2] == ([0, 1, 2], 71000)
     assert resultados[2][2][1] == 47000
     assert resultados[3][2][:2] == ([2, 0, 3], 61000)
@@ -154,6 +232,15 @@ def ejecutar_pruebas():
     comprobar_matriz([[0, 0], [0, 0]], 0)
     comprobar_matriz([[1, 1, 9], [1, 1, 9], [9, 9, 0]], 2)
     comprobar_matriz([[4, 1, 3], [2, 0, 5], [3, 2, 2]], 5)
+    primera_clase = [[8, 3, 6], [5, 7, 4], [2, 6, 9]]
+    segunda_clase = [[7, 7, 2], [8, 7, 1], [4, 2, 4]]
+    comprobar_matriz(primera_clase, 9)
+    comprobar_matriz(segunda_clase, 10)
+    comprobar_traza(primera_clase)
+    comprobar_traza(segunda_clase)
+    pasos_clase = []
+    hungaro(segunda_clase, pasos_clase)
+    assert any(paso["titulo"] == "Ajuste de la matriz" for paso in pasos_clase)
     comprobar_pasos_hungaro()
     comprobar_validacion_y_experimentos()
     comprobar_matriz([[1, 1], [1, 9]], 2)
@@ -176,8 +263,16 @@ def ejecutar_pruebas():
         for _ in range(20):
             matriz = [[generador.randint(0, 20) for _ in range(n)] for _ in range(n)]
             comprobar_matriz(matriz)
+            comprobar_traza(matriz)
 
-    print("Pruebas superadas: 130 escenarios con referencia directa y 126 matrices cuadradas.")
+    comprobar_manual()
+    for valores in product(range(3), repeat=9):
+        matriz = [list(valores[i:i + 3]) for i in (0, 3, 6)]
+        comprobar_matriz(matriz)
+        comprobar_traza(matriz)
+    print("19 683 matrices ternarias de orden 3 verificadas con y sin traza. Reto manual comprobado.")
+
+    print("Pruebas superadas: 130 escenarios con referencia directa y 128 matrices cuadradas.")
     print("También se verificaron la traza del húngaro, los empates, las brechas y el límite de fuerza bruta.")
     print("Validación de datos y reproducibilidad experimental comprobadas.")
 

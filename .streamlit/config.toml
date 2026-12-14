@@ -1,16 +1,17 @@
 [theme]
 base = "dark"
-primaryColor = "#286D9F"
-backgroundColor = "#0A1728"
-secondaryBackgroundColor = "#13263C"
+primaryColor = "#1574B9"
+backgroundColor = "#081422"
+secondaryBackgroundColor = "#12263B"
 textColor = "#E8F3FF"
-borderColor = "#36516E"
-chartCategoricalColors = ["#7BCBFF", "#F5C96B", "#6AE0AA"]
+borderColor = "#2B455E"
+chartCategoricalColors = ["#F5C96B", "#7BCBFF", "#6AE0AA"]
 
 [client]
 toolbarMode = "minimal"
 
 [server]
+headless = true
 address = "127.0.0.1"
 
 [browser]

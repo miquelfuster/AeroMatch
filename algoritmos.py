@@ -14,6 +14,8 @@ def calcular_coste(matriz, asignacion):
 
 
 def fuerza_bruta(matriz):
+    if len(matriz) > LIMITE_FUERZA_BRUTA:
+        raise ValueError("Fuerza bruta admite hasta ocho filas.")
     mejor_asignacion = []
     mejor_coste = None
 
@@ -89,7 +91,7 @@ def buscar_camino_aumentante(matriz, puerta_por_fila, fila_por_puerta):
     return False, filas_visitadas, fila_anterior_por_columna
 
 
-def ajustar_matriz(matriz, filas_cubiertas, columnas_cubiertas):
+def ajustar_matriz(matriz, filas_cubiertas, columnas_cubiertas, pasos=None):
     n = len(matriz)
     minimo = None
     for fila in range(n):
@@ -98,6 +100,10 @@ def ajustar_matriz(matriz, filas_cubiertas, columnas_cubiertas):
                 valor = matriz[fila][columna]
                 if minimo is None or valor < minimo:
                     minimo = valor
+
+    if pasos is not None:
+        registrar_paso(pasos, "Menor valor descubierto", matriz,
+                       cobertura=(filas_cubiertas[:], columnas_cubiertas[:]), minimo=minimo)
 
     for fila in range(n):
         for columna in range(n):
@@ -158,7 +164,7 @@ def hungaro(matriz, pasos=None):
             if pasos is not None:
                 registrar_paso(pasos, "Cobertura mínima", reducida, puerta_por_fila,
                                cobertura=(filas_cubiertas, columnas_cubiertas))
-            minimo = ajustar_matriz(reducida, filas_cubiertas, columnas_cubiertas)
+            minimo = ajustar_matriz(reducida, filas_cubiertas, columnas_cubiertas, pasos)
             if pasos is not None:
                 registrar_paso(pasos, "Ajuste de la matriz", reducida, puerta_por_fila, minimo=minimo)
 
@@ -180,6 +186,15 @@ def medir_algoritmo(algoritmo, matriz, repeticiones=1):
 
 
 def resolver_asignacion(algoritmo, matriz, indices_puertas, numero_aviones, prohibitivo, repeticiones=1):
+    es_exacto = algoritmo is fuerza_bruta or algoritmo is hungaro
+    if not es_exacto and algoritmo is not greedy:
+        return None, None, None, "Algoritmo desconocido"
+    if type(numero_aviones) is not int or numero_aviones < 1:
+        return None, None, None, "Se necesita al menos un avión"
+    if any(type(i) is not int or i < 0 for i in indices_puertas) or len(set(indices_puertas)) != len(indices_puertas):
+        return None, None, None, "Índices de puertas inválidos o repetidos"
+    if type(repeticiones) is not int or repeticiones < 1:
+        return None, None, None, "Se necesita al menos una repetición"
     if len(indices_puertas) < numero_aviones:
         return None, None, None, "Puertas disponibles insuficientes"
 
@@ -193,19 +208,21 @@ def resolver_asignacion(algoritmo, matriz, indices_puertas, numero_aviones, proh
         return None, None, None, f"Fuerza bruta omitida a partir de {LIMITE_FUERZA_BRUTA + 1} filas"
 
     asignacion, coste, tiempo = medir_algoritmo(algoritmo, matriz, repeticiones)
+    if (any(type(j) is not int for j in asignacion) or sorted(asignacion) != list(range(n))
+            or coste != calcular_coste(matriz, asignacion)):
+        raise ValueError("El algoritmo devolvió una asignación o un coste incorrectos.")
     puertas_asignadas = []
     # Solo se traducen a índices originales las puertas de aviones reales.
     for avion in range(numero_aviones):
         columna = asignacion[avion]
         if matriz[avion][columna] == prohibitivo:
-            if algoritmo is greedy:
-                return None, None, tiempo, "Greedy no encontró una asignación válida"
-            return None, None, tiempo, "No existe una asignación válida"
+            if es_exacto:
+                return None, None, tiempo, "No existe una asignación válida"
+            return None, None, tiempo, "Greedy no encontró una asignación válida"
         puertas_asignadas.append(indices_puertas[columna])
 
-    if algoritmo is greedy:
-        return puertas_asignadas, coste, tiempo, "Asignación válida"
-    return puertas_asignadas, coste, tiempo, "Asignación óptima"
+    estado = "Asignación óptima" if es_exacto else "Asignación válida"
+    return puertas_asignadas, coste, tiempo, estado
 
 
 algoritmos_disponibles = [

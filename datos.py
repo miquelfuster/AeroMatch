@@ -65,8 +65,9 @@ def validar_datos(aviones, puertas):
                 return f"Los identificadores de {etiqueta} deben ser únicos y no pueden estar vacíos."
             identificadores.add(identificador)
             for valor in (valor1, valor2):
-                if type(valor) is not int or valor < 0:
-                    return "Los pasajeros y las distancias deben ser enteros no negativos."
+                limite = 1000 if longitud == 4 else 10000
+                if type(valor) is not int or not 0 <= valor <= limite:
+                    return f"En la tabla de {etiqueta} usa enteros entre 0 y {limite}."
             if type(tamano) is not int or tamano not in (1, 2, 3):
                 return "Los tamaños deben ser 1, 2 o 3."
             if longitud == 5 and type(registro[4]) is not bool:
@@ -121,3 +122,33 @@ def generar_datos(numero_aviones, numero_puertas, generador, con_restricciones=F
             puerta[4] = generador.random() >= 0.15
 
     return aviones, puertas
+
+
+
+def validar_manual(aviones, puertas, elecciones):
+    # Solo cuentan las parejas compatibles sin conflicto, incluso durante el reto.
+    validas = [None] * len(aviones)
+    errores = []
+    if len(elecciones) != len(aviones):
+        return validas, 0, ["Se necesita una elección por avión."]
+    costes = calcular_matriz_costes(aviones, puertas)
+    acumulado = 0
+    for i, j in enumerate(elecciones):
+        avion = aviones[i]
+        if j is None:
+            errores.append(f"{avion[0]} sigue sin puerta.")
+        elif type(j) is not int or not 0 <= j < len(puertas):
+            errores.append(f"{avion[0]} tiene una puerta desconocida.")
+        else:
+            puerta = puertas[j]
+            pareja = f"{avion[0]} → {puerta[0]}"
+            repetida = elecciones.count(j) > 1
+            if repetida:
+                errores.append(f"{pareja} · puerta repetida.")
+            if not es_compatible(avion, puerta):
+                motivo = "ocupada" if not puerta[4] else "tamaño incompatible"
+                errores.append(f"{pareja} · {motivo}.")
+            elif not repetida:
+                validas[i] = j
+                acumulado += costes[i][j]
+    return validas, acumulado, errores

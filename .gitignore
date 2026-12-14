@@ -12,4 +12,14 @@ secrets.toml
 *.key
 Thumbs.db
 .DS_Store
-AeroMatch-entrega.zip
+*.zip
+*.bak
+*.swp
+*.pfx
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+.codex/
+.aws/
+capturas/
