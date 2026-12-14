@@ -1,10 +1,13 @@
 [theme]
 base = "dark"
-primaryColor = "#1574B9"
-backgroundColor = "#081422"
-secondaryBackgroundColor = "#12263B"
-textColor = "#E8F3FF"
-borderColor = "#2B455E"
+primaryColor = "#78C6FF"
+backgroundColor = "#091421"
+secondaryBackgroundColor = "#14273A"
+textColor = "#E8F2FC"
+borderColor = "#34506A"
+showWidgetBorder = true
+baseRadius = "0.5rem"
+dataframeHeaderBackgroundColor = "#172D42"
 chartCategoricalColors = ["#F5C96B", "#7BCBFF", "#6AE0AA"]
 
 [client]

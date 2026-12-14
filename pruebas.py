@@ -2,8 +2,9 @@ from itertools import permutations, product
 from random import Random
 
 from algoritmos import fuerza_bruta, greedy, hungaro, resolver_asignacion
-from comparacion import calcular_brecha, generar_matriz, porcentaje, resultados_experimento, validar_optimo
-from datos import calcular_matriz_costes, escenarios, es_compatible, generar_datos, preparar_matriz, validar_datos, validar_manual
+from comparacion import calcular_brecha, generar_matriz, porcentaje, resolver_varios, resultados_experimento, validar_optimo
+from datos import calcular_matriz_costes, escenarios, escenarios_web, es_compatible, generar_datos
+from datos import preparar_matriz, validar_datos, validar_manual
 
 
 def coste_referencia(aviones, puertas):
@@ -205,6 +206,32 @@ def comprobar_traza(matriz):
     assert all(paso["matriz"][0][0] >= 0 for paso in pasos[1:])
 
 
+def comprobar_simulador():
+    ejemplos = escenarios_web()
+    assert ejemplos == escenarios_web()
+    casos = [
+        (ejemplos["Hora punta"], 19, 3103, [723908, None, 615504], 16),
+        (ejemplos["Comparación completa"], 8, 1399, [261257, 207855, 207855], 6),
+        (generar_datos(20, 24, Random(2026)), 24, 4050, [1145877, None, 1033557], 18),
+    ]
+    for (aviones, puertas), disponibles, pasajeros, costes, cambios in casos:
+        matriz, indices, prohibitivo = preparar_matriz(aviones, puertas)
+        assert len(indices) == disponibles
+        assert sum(a[1] + a[2] for a in aviones) == pasajeros
+        resultados = resolver_varios(matriz, indices, len(aviones), prohibitivo)
+        assert [r[1] for r in resultados.values()] == costes
+        assert validar_optimo(resultados) == costes[-1]
+        for asignacion, coste, tiempo, mensaje in resultados.values():
+            if asignacion is None:
+                assert tiempo is None and "omitida" in mensaje
+                continue
+            assert validar_manual(aviones, puertas, asignacion) == (asignacion, coste, [])
+            assert coste == sum(matriz[i][indices.index(j)] for i, j in enumerate(asignacion))
+        inicial = resultados["Greedy"][0]
+        final = resultados["Método húngaro"][0]
+        assert sum(a != b for a, b in zip(inicial, final)) == cambios
+
+
 def ejecutar_pruebas():
     resultados = [comprobar_escenario(aviones, puertas) for _, aviones, puertas in escenarios]
     assert resultados[0][0][:2] == ([0, 1, 2], 71000)
@@ -266,6 +293,8 @@ def ejecutar_pruebas():
             comprobar_traza(matriz)
 
     comprobar_manual()
+    comprobar_simulador()
+    print("Escenarios web y correspondencia entre matriz y puertas originales comprobados.")
     for valores in product(range(3), repeat=9):
         matriz = [list(valores[i:i + 3]) for i in (0, 3, 6)]
         comprobar_matriz(matriz)

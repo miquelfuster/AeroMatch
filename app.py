@@ -1,3 +1,4 @@
+from math import factorial
 from random import Random
 from xml.sax.saxutils import escape
 
@@ -5,112 +6,257 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from algoritmos import algoritmos_disponibles, hungaro, resolver_asignacion
+from algoritmos import LIMITE_FUERZA_BRUTA, algoritmos_disponibles, hungaro, resolver_asignacion
 from comparacion import SEMILLAS, TAMANOS_EXPERIMENTO, calcular_brecha, porcentaje
 from comparacion import resolver_varios, resultados_experimento, validar_optimo
-from datos import escenarios, generar_datos, preparar_matriz, validar_datos, validar_manual
+from datos import escenarios, escenarios_web, es_compatible, generar_datos
+from datos import preparar_matriz, validar_datos, validar_manual
 
 
 GREEDY, BRUTA, HUNGARO = [nombre for nombre, _ in algoritmos_disponibles]
-ALEATORIO = "Escenario aleatorio"
-AZUL, VERDE, ROJO = "#7BCBFF", "#6AE0AA", "#FF91A0"
+PERSONALIZADO = "Personalizado"
+MAX_AVIONES, MAX_PUERTAS = 20, 24
+AZUL, VERDE, AMBAR, ROJO = "#7BCBFF", "#6AE0AA", "#F5C96B", "#FF91A0"
+COLORES = {GREEDY: AMBAR, BRUTA: AZUL, HUNGARO: VERDE}
+TAMANOS = ["Pequeño", "Mediano", "Grande"]
 estado = st.session_state
+ESTILOS = """
+<style>
+.block-container {max-width:1680px; padding:.85rem clamp(1rem, 3vw, 3rem) 2rem}
+.marca {display:flex; align-items:center; gap:.75rem}
+.marca-icono {display:grid; place-items:center; width:2.8rem; height:2.8rem; border-radius:.6rem;
+  background:#163854; color:#8dd3ff; font-size:1.75rem; transform:rotate(-25deg)}
+.marca h1 {font-size:1.85rem; line-height:1.1; padding:0; margin:0; letter-spacing:-.04em}
+.marca p,.leyenda {margin:0; color:#aec6da; font-size:.86rem}
+.st-key-cabecera {padding-bottom:.55rem; border-bottom:1px solid #2b4359}
+[data-testid="stBaseButton-primary"]:not(:disabled) {color:#0a1d2c}
+.leyenda,.indicadores {display:flex; align-items:center; gap:.5rem 1.2rem; flex-wrap:wrap}
+.indicadores {padding:.6rem 1rem; border-radius:.5rem; background:#102337; color:#bdd1e4; font-size:.9rem}
+.indicadores b {font-size:1.25rem; margin-left:.35rem; color:#edf7ff; font-variant-numeric:tabular-nums}
+.indicadores .leyenda {margin-left:auto}
+.resultado {display:flex; flex-wrap:wrap; align-items:baseline; gap:.3rem .9rem; color:#bcd3e6}
+.resultado strong {color:var(--estado); font-size:1.55rem}
+.resultado b {color:#ebf6ff; font-size:1.15rem}
+.block-container button[role=radio][aria-checked=true] {background:#164263; color:#bfe6ff}
+.block-container [data-testid="stCaptionContainer"] {opacity:1; color:#aec6da}
+.punto::before {content:""; display:inline-block; width:.46rem; height:.46rem; margin-right:.4rem;
+  border-radius:50%; background:var(--estado); vertical-align:.1em}
+.tabla-marco {overflow:auto; border:1px solid #2b4359; border-radius:.55rem; background:#0d1b2b}
+.aero-tabla {width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; white-space:nowrap}
+.aero-tabla :is(td,th) {padding:.52rem .68rem; border:0; text-align:left}
+.aero-tabla th {background:#152a3e; color:#bddef9; font-size:.78rem}
+.aero-tabla tr + tr td, .aero-tabla tbody th {border-top:1px solid #1e3348}
+.vuelos td {font-variant-numeric:tabular-nums; font-size:.95rem}
+.vuelos td:first-child {color:#b4dfff; font-weight:700}
+.matriz td {min-width:5rem; background:#101f31}
+.matriz th {position:sticky; left:0; font-size:.95rem}
+.matriz thead th {top:0; left:auto; z-index:1}
+.matriz thead th:first-child {left:0; z-index:2}
+.tabla-marco:has(.matriz) {max-height:70vh; scrollbar-color:#597e9c #132439}
+@media (min-width:1050px) and (max-height:1015px) and (min-aspect-ratio:8/5) {
+  .block-container {padding-top:.45rem; max-width:clamp(1140px, 200vh - 380px + 6vw, 1680px)}
+  .block-container > [data-testid="stVerticalBlock"] {gap:.6rem}
+  .indicadores {padding:.3rem .8rem}
+}
+@media (max-width:1050px) {
+  [data-testid="stImageContainer"] {overflow-x:auto}
+  [data-testid="stImageContainer"] img {min-width:940px}
+}
+.matriz :is(td,th) {text-align:center; font-family:ui-monospace, Consolas, monospace}
+.traza td,.traza th {width:25%; padding:clamp(.65rem, 2vw, 1.65rem); font-size:clamp(1rem, 2.1vw, 1.65rem)}
+.matriz .cero {color:#9ed8ff; background:#16334d} .matriz .pareja {color:#b5f9d6; background:#18523f; font-weight:700}
+.matriz .cambio {color:#ffe0a2; background:#573e20} .matriz .prohibida {color:#ffc1ca; background:#532a3a}
+.matriz .fila {box-shadow:inset 0 -3px #68b7f5} .matriz .columna {border-right:3px solid #68b7f5}
+</style>
+"""
 
 
-def mostrar_terminal(aviones, puertas, asignacion):
-    ocupantes = {j: aviones[i][0] for i, j in enumerate(asignacion or [])}
-    dos_lados = len(puertas) > 6
-    por_lado = (len(puertas) + 1) // 2 if dos_lados else len(puertas)
-    ancho = max(540, 112 * por_lado + 24)
-    centro = 148 if dos_lados else 30
-    alto = centro + 148
-    silueta = ("M0 -23 Q4 -23 4 -14 V-6 L23 6 V10 L4 5 L3 15 L9 20 V22 "
-               "L0 19 L-9 22 V20 L-3 15 L-4 5 L-23 10 V6 L-4 -6 V-14 Q-4 -23 0 -23Z")
-    svg = [f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {ancho} {alto}"
-      font-family="system-ui, sans-serif" text-anchor="middle" fill="#E8F3FF">
-      <rect width="100%" height="100%" rx="12" fill="#10263B"/>
-      <rect x="12" y="{centro-17}" width="{ancho-24}" height="34" rx="8" fill="#244760" stroke="#52758F"/>
-      <text x="{ancho/2}" y="{centro+5}" font-size="13" letter-spacing="3">TERMINAL</text>"""]
+def generar_plano(aviones, puertas, asignacion=None, estado="pendiente", anterior=None):
+    """Índices de puertas originales, no columnas de la matriz penalizada.
+    estado: pendiente, valida, fallo u omitida. anterior: solución válida opcional.
+    Las posiciones son esquemáticas, no distancias del modelo matemático.
+    """
+    if estado not in ("pendiente", "valida", "fallo", "omitida"):
+        raise ValueError("Estado del plano desconocido")
+    if not puertas or len(puertas) > MAX_PUERTAS or len(aviones) > MAX_AVIONES:
+        raise ValueError(f"El plano admite hasta {MAX_AVIONES} aviones y entre 1 y {MAX_PUERTAS} puertas.")
+    if asignacion is not None:
+        if (estado != "valida" or len(asignacion) != len(aviones)
+                or len(set(asignacion)) != len(asignacion)
+                or any(type(j) is not int or not 0 <= j < len(puertas)
+                       or not es_compatible(aviones[i], puertas[j])
+                       for i, j in enumerate(asignacion))):
+            raise ValueError("No se puede dibujar una asignación inválida")
+    elif estado == "valida":
+        raise ValueError("Falta la asignación válida")
+    ocupantes = {j: i for i, j in enumerate(asignacion or [])}
+    comparar = asignacion is not None and anterior is not None and len(anterior) == len(aviones)
+    cambios = {i for i, j in enumerate(asignacion or []) if comparar and anterior[i] != j}
+    por_lado = (len(puertas) + 1) // 2
+    ancho = max(880, 128 * por_lado + 64)
+    centro = 284
+    base = 530
+    columnas = min(10, (ancho-48)//105, len(aviones))
+    filas_espera = (len(aviones) + columnas - 1) // columnas if columnas and asignacion is None else 0
+    alto = base + (30 + filas_espera * 57 if filas_espera else 0)
+    titulo_espera = {"pendiente": "PENDIENTES DE ASIGNACIÓN", "fallo": "SIN ASIGNACIÓN VÁLIDA",
+                     "omitida": "ALGORITMO NO EJECUTADO"}.get(estado, "")
+    color_espera = ROJO if estado == "fallo" else AMBAR
+    svg = [f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+      viewBox="0 0 {ancho} {alto}" font-family="Arial,sans-serif" text-anchor="middle" fill="#e9f4ff">
+      <title>Plano esquemático de AeroMatch</title>
+      <defs>
+        <pattern id="pavimento" width="34" height="34" patternUnits="userSpaceOnUse">
+          <path d="M34 0H0V34" fill="none" stroke="#344b5c" stroke-opacity=".35"/>
+        </pattern>
+        <pattern id="vidrio" width="24" height="17" patternUnits="userSpaceOnUse">
+          <rect x="3" y="3" width="18" height="11" rx="2" fill="#719cb9" opacity=".55"/>
+        </pattern>
+        <pattern id="bloqueo" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="3" height="9" fill="#c75b70" opacity=".23"/>
+        </pattern>
+        <linearGradient id="terminal" x2="0" y2="1"><stop stop-color="#345870"/><stop offset="1" stop-color="#203c54"/></linearGradient>
+        <g id="aeronave">
+          <path d="M0 -39 C4 -39 6 -31 6 -21 L6 -9 L34 9 L34 16 L6 9 L5 23 L15 32 L15 37 L0 33 L-15 37 L-15 32 L-5 23 L-6 9 L-34 16 L-34 9 L-6 -9 L-6 -21 C-6 -31 -4 -39 0 -39Z" fill="#e9f4ff" stroke="#101f2a" stroke-width="1.3"/>
+          <path d="M0 -25V31" stroke="#76bce1" stroke-width="2.8"/>
+          <path d="M-4 -29Q0 -33 4 -29" fill="none" stroke="#264763" stroke-width="2.8"/>
+          <path d="M-32 12L-7 3M32 12L7 3" fill="none" stroke="#90b8d7" stroke-width="1.8"/>
+          <rect x="-18" y="7" width="6" height="14" rx="3" fill="#c3d6e5"/>
+          <rect x="12" y="7" width="6" height="14" rx="3" fill="#c3d6e5"/>
+        </g>
+      </defs>
+      <rect x="1" y="1" width="{ancho-2}" height="{alto-2}" rx="17" fill="#0a1826" stroke="#34546c"/>
+      <rect x="15" y="46" width="{ancho-30}" height="{base-59}" rx="12" fill="#1b2c3a"/>
+      <rect x="15" y="46" width="{ancho-30}" height="{base-59}" rx="12" fill="url(#pavimento)"/>
+      <text x="28" y="29" text-anchor="start" font-size="15" font-weight="bold" letter-spacing="2" fill="#b4d7ee">AEROMATCH / PLATAFORMA 01</text>
+      <text x="{ancho-28}" y="29" text-anchor="end" font-size="13" fill="#91abc0">ESQUEMA · NO A ESCALA</text>''']
+    if comparar:
+        texto = f"Cambios de puerta · {len(cambios)} de {len(aviones)}" if cambios else "Sin cambios de puerta"
+        svg.append(f'<text x="{ancho/2}" y="29" fill="{AMBAR}" font-size="14">{texto}</text>')
+    # Calles de rodaje y terminal central: elementos de contexto visual.
+    for y in (70, 498):
+        svg.append(f'''<rect x="25" y="{y-16}" width="{ancho-50}" height="32" rx="5" fill="#0e1c29" stroke="#526a7a"/>
+          <path d="M36 {y}H{ancho-36}" stroke="#d7b76b" stroke-width="2" stroke-dasharray="17 10"/>
+          <path d="M37 {y-12}H{ancho-37}M37 {y+12}H{ancho-37}" stroke="#6dbdff" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="1 54"/>
+          <rect x="{ancho/2-92}" y="{y-10}" width="184" height="20" rx="4" fill="#0e1c29"/>
+          <text x="{ancho/2}" y="{y+4}" font-size="11" letter-spacing="2" fill="#e8cb86">CALLE DE RODAJE</text>''')
+    svg.append(f'''<rect x="26" y="{centro-29}" width="{ancho-52}" height="58" rx="7" fill="url(#terminal)" stroke="#7795ac"/>
+      <rect x="36" y="{centro-22}" width="{ancho-72}" height="44" rx="4" fill="url(#vidrio)"/>
+      <rect x="{ancho/2-125}" y="{centro-20}" width="250" height="40" rx="5" fill="#142a3b" stroke="#7f9bb2"/>
+      <text x="{ancho/2}" y="{centro+5}" font-weight="bold" font-size="16" letter-spacing="3">TERMINAL PRINCIPAL</text>''')
     for j, puerta in enumerate(puertas):
-        lado = 1 if j < por_lado else -1
-        cantidad = por_lado if lado == 1 else len(puertas) - por_lado
-        x = 12 + (j % por_lado + 0.5) * (ancho - 24) / cantidad
-        avion = ocupantes.get(j)
-        if avion is not None:
-            color, texto = VERDE, avion
-        elif puerta[4]:
-            color, texto = AZUL, "Libre"
+        lado = -1 if j < por_lado else 1
+        cantidad = por_lado if lado == -1 else len(puertas) - por_lado
+        paso = min(170, (ancho-64) / cantidad)
+        x = ancho/2 + (j % por_lado - (cantidad-1)/2) * paso
+        y = centro + lado*105
+        i = ocupantes.get(j)
+        asignada = i is not None
+        disponible = puerta[4]
+        color = VERDE if asignada else AZUL if disponible else ROJO
+        fondo = "#173b37" if asignada else "#192c3d" if disponible else "#392b39"
+        ancho_puesto = min(118, paso-10)
+        # Pasarela y posición de estacionamiento.
+        svg.append(f'''<path d="M{x-20} {centro+lado*29}v{lado*17}h20v{lado*17}" fill="none" stroke="#91a9bc" stroke-width="6" stroke-linejoin="round"/>
+          <rect x="{x-ancho_puesto/2}" y="{y-43}" width="{ancho_puesto}" height="86" rx="7" fill="{fondo}" stroke="{AMBAR if i in cambios else color}" stroke-width="{2.8 if i in cambios else 1.4}" stroke-dasharray="5 3"/>
+          <path d="M{x-13} {y-lado*26}h26m-13 0v{lado*61}" stroke="#e5be6e" stroke-width="2" stroke-opacity=".65"/>
+          <rect x="{x-24}" y="{centro+lado*43-11}" width="48" height="22" rx="4" fill="#0d2030" stroke="{color}"/>
+          <text x="{x}" y="{centro+lado*43+4}" fill="{color}" font-size="15" font-weight="bold">{escape(puerta[0])}</text>''')
+        if asignada:
+            avion = aviones[i]
+            # El tamaño cambia la silueta, no la posición ni el coste.
+            svg.append(f'''<use xlink:href="#aeronave" transform="translate({x} {y}) rotate({180 if lado == -1 else 0}) scale({.59+.14*avion[3]})"/>
+              <circle cx="{x+ancho_puesto/2-10}" cy="{y-32}" r="3.5" fill="{VERDE}"/>''')
+            texto, detalle = escape(avion[0]), f"{sum(avion[1:3])} pax"
         else:
-            color, texto = ROJO, "Ocupada"
-        svg.append(f"""
-          <path d="M{x} {centro+lado*17} v{lado*30}" stroke="#52758F" stroke-width="2"/>
-          <rect x="{x-38}" y="{centro+lado*83-36}" width="76" height="72" rx="9"
-                fill="#0C1D2E" stroke="{color}" stroke-opacity=".55"/>
-          <text x="{x}" y="{centro+lado*34+5}" fill="{color}" font-size="15" font-weight="700">{escape(puerta[0])}</text>
-          <text x="{x}" y="{centro+lado*130+5}" fill="{color}" font-size="14">{escape(texto)}</text>""")
-        if avion is not None:
-            giro = 0 if lado == 1 else 180
-            svg.append(f'<path d="{silueta}" transform="translate({x} {centro+lado*83}) rotate({giro})" fill="{color}"/>')
-    st.image("".join(svg) + "</svg>", width="stretch")
-    if asignacion:
-        st.caption(" · ".join(f"{aviones[i][0]} → {puertas[j][0]}" for i, j in enumerate(asignacion)))
-    else:
-        st.caption("Aviones sin asignar · " + ", ".join(avion[0] for avion in aviones))
+            if not disponible:
+                svg.append(f'<rect x="{x-ancho_puesto/2}" y="{y-43}" width="{ancho_puesto}" height="86" rx="7" fill="url(#bloqueo)"/>')
+            texto, detalle = ("Libre" if disponible else "Ocupada"), f"Tamaño máx. {puerta[3]}"
+        # Etiquetas alejadas de la terminal, sin tapar la aeronave.
+        etiqueta_y = y + lado*65 - 4
+        svg.append(f'''<text x="{x}" y="{etiqueta_y}" font-size="17" font-weight="bold" fill="{color}">{texto}</text>
+          <text x="{x}" y="{etiqueta_y+16}" font-size="14" fill="#c6daea">{detalle}</text>''')
+    if filas_espera:
+        svg.append(f'<text x="28" y="{base+11}" text-anchor="start" font-size="14" letter-spacing="1" fill="{color_espera}">{titulo_espera}</text>')
+        columnas = (len(aviones) + filas_espera - 1) // filas_espera
+        paso = min(170, (ancho-48)/columnas)
+        for i, (nombre, salida, conexion, tamano) in enumerate(aviones):
+            x, y = 24+(i % columnas)*paso, base+23+(i//columnas)*57
+            svg.append(f'''<rect x="{x}" y="{y}" width="{paso-6}" height="49" rx="6" fill="#182a39" stroke="{color_espera}" stroke-opacity=".6"/>
+              <use xlink:href="#aeronave" transform="translate({x+paso*.24} {y+24}) scale({.34+.064*tamano})"/>
+              <text x="{x+paso*.64}" y="{y+20}" font-size="15" font-weight="bold">{escape(nombre)}</text>
+              <text x="{x+paso*.64}" y="{y+37}" font-size="14" fill="{color_espera}">{salida+conexion} pax</text>''')
+    return "".join(svg) + "</svg>"
+
+
+def leyenda(*etiquetas):
+    elementos = "".join(f'<span class="punto" style="--estado:{color}">{texto}</span>' for texto, color in etiquetas)
+    return f'<div class="leyenda">{elementos}</div>'
+
+
+def panel_vuelos(aviones, puertas, asignacion, calculado):
+    filas = []
+    for i, (nombre, salida, conexion, tamano) in enumerate(aviones):
+        puerta = escape(puertas[asignacion[i]][0]) if asignacion else "—"
+        texto, color = ("Asignado", VERDE) if asignacion else (
+            ("Sin asignar", ROJO) if calculado else ("Pendiente", AMBAR))
+        filas.append(f'<tr><td>{escape(nombre)}</td><td>{salida+conexion}</td><td>{TAMANOS[tamano-1]}</td>'
+                     f'<td>{puerta}</td><td class="punto" style="--estado:{color}">{texto}</td></tr>')
+    st.html('<div class="tabla-marco"><table class="aero-tabla vuelos"><thead><tr><th>Vuelo</th><th>Pax</th>'
+            '<th>Tamaño</th><th>Puerta</th><th>Estado</th></tr></thead><tbody>' + "".join(filas) + "</tbody></table></div>")
 
 
 def mostrar_matriz(matriz, filas, columnas, prohibitivo=None, asignacion=None, cobertura=None,
-                   minimo=None, anterior=None, marcar_ceros=False):
-    valores, estilos = [], []
+                   minimo=None, anterior=None, traza=False):
+    encabezado = "".join(f"<th scope='col'>{escape(columna)}</th>" for columna in columnas)
+    tabla = [f"<thead><tr><th scope='col'>{'Fila' if traza else 'Avión'}</th>{encabezado}</tr></thead><tbody>"]
     for i, fila in enumerate(matriz):
-        valores.append([])
-        estilos.append([])
+        tabla.append(f"<tr><th scope='row'>{escape(filas[i])}</th>")
         for j, valor in enumerate(fila):
-            fondo = ""
+            clases = []
             texto = str(valor)
-            if cobertura:
-                if cobertura[0][i] or cobertura[1][j]:
-                    fondo = "#214B70"
-                elif valor == minimo:
-                    fondo = "#79501A"
-            elif asignacion and i < len(asignacion) and j == asignacion[i]:
-                fondo = "#19634F"
-            elif anterior is not None and valor != anterior[i][j]:
-                fondo = "#79501A"
-            elif marcar_ceros and valor == 0:
-                fondo = "#214B70"
+            fila_cubierta, columna_cubierta = (cobertura[0][i], cobertura[1][j]) if cobertura else (False, False)
             if valor == prohibitivo:
-                texto, fondo = "X", "#813248"
-            valores[i].append(texto)
-            estilos[i].append(f"background-color: {fondo}" if fondo else "")
-    tabla = pd.DataFrame(valores, index=filas, columns=columnas)
-    colores = pd.DataFrame(estilos, index=filas, columns=columnas)
-    st.dataframe(tabla.style.apply(lambda _: colores, axis=None))
+                texto = "X"
+                clases.append("prohibida")
+            elif asignacion and i < len(asignacion) and j == asignacion[i]:
+                clases.append("pareja")
+            elif ((cobertura and valor == minimo and not (fila_cubierta or columna_cubierta))
+                  or (anterior is not None and valor != anterior[i][j])):
+                clases.append("cambio")
+            elif traza and valor == 0:
+                clases.append("cero")
+            if fila_cubierta:
+                clases.append("fila")
+            if columna_cubierta:
+                clases.append("columna")
+            tabla.append(f'<td class="{" ".join(clases)}">{texto}</td>')
+        tabla.append("</tr>")
+    st.html(f'<div class="tabla-marco"><table class="aero-tabla matriz {"traza" if traza else ""}">'
+            + "".join(tabla) + "</tbody></table></div>")
 
 
-def escenario_aleatorio():
-    parametros = estado.get("parametros", (3, 5, 2026))
-    with st.form("generador", border=False):
-        a, b, c, d = st.columns(4, vertical_alignment="bottom")
-        cantidad = a.number_input("Aviones", 1, 10, parametros[0])
-        total = b.number_input("Puertas", 1, 12, parametros[1])
-        semilla = c.number_input("Semilla", 0, 2**32 - 1, parametros[2])
-        if d.form_submit_button("Generar", width="stretch"):
-            parametros = cantidad, total, semilla
-            estado.parametros = parametros
-            estado.ediciones.pop(ALEATORIO, None)
-            estado.pop("simulacion", None)
-    st.caption(f"Escenario generado · {parametros[0]} aviones, {parametros[1]} puertas, semilla {parametros[2]}")
-    return generar_datos(parametros[0], parametros[1], Random(parametros[2]))
+def escenario_personalizado():
+    a, b, c, d = st.columns(4, vertical_alignment="center")
+    cantidad = a.number_input("Aviones", 1, MAX_AVIONES, 12, key="aviones", persist_state="session")
+    total = b.number_input("Puertas", 1, MAX_PUERTAS, 16, key="puertas", persist_state="session")
+    semilla = c.number_input("Semilla", 0, 2**32 - 1, 2026, key="semilla", persist_state="session")
+    restricciones = d.toggle("Restricciones", True, key="restricciones", persist_state="session",
+                             help="Genera tamaños distintos y puertas ocupadas. Puede no haber solución.")
+    parametros = cantidad, total, semilla, restricciones
+    if parametros != estado.get("parametros"):
+        estado.parametros = parametros
+        estado.ediciones.pop(PERSONALIZADO, None)
+    return generar_datos(cantidad, total, Random(semilla), restricciones)
 
 
 def editar_datos(nombre, aviones, puertas):
-    origen = (nombre, estado.get("parametros")) if nombre == ALEATORIO else nombre
-    with st.expander("Aviones y puertas"):
+    with st.expander("Editar aviones y puertas"):
         st.caption("Tamaño 1 pequeño, 2 mediano y 3 grande. Desmarca Disponible para ocupar una puerta.")
         pasajeros = st.column_config.NumberColumn(min_value=0, max_value=1000, step=1, required=True)
         metros = st.column_config.NumberColumn(min_value=0, max_value=10000, step=1, required=True)
         tamano = st.column_config.SelectboxColumn(options=[1, 2, 3], required=True)
-        with st.form(f"edicion_{origen}", border=False):
+        with st.form(f"edicion_{estado.revision_escenario}", border=False):
             a, b = st.columns(2)
             a.markdown("**Aviones · pasajeros**")
             tabla_a = a.data_editor(
@@ -130,7 +276,6 @@ def editar_datos(nombre, aviones, puertas):
                 restaurar = st.form_submit_button("Restaurar datos originales", disabled=nombre not in estado.ediciones)
         if restaurar:
             estado.ediciones.pop(nombre)
-            estado.pop("simulacion", None)
             st.rerun()
         if aplicar:
             nuevos = tabla_a.values.tolist(), tabla_p.values.tolist()
@@ -151,27 +296,83 @@ def fila_resultado(nombre, coste, tiempo, mensaje, optimo):
     return {
         "Algoritmo": nombre, "Coste": coste,
         "Tiempo (ms)": tiempo * 1000 if tiempo is not None else None,
-        "Estado": mensaje, "Brecha (%)": calcular_brecha(coste, optimo),
+        "Estado": mensaje, "Brecha respecto al óptimo (%)": calcular_brecha(coste, optimo),
     }
 
 
-def mostrar_resultados(filas, altura="content"):
-    tabla = pd.DataFrame(filas)
-    formato = {"Coste": "{:.0f}", "Tiempo (ms)": "{:.4f}"}
-    st.table(tabla.style.format(formato, na_rep="—"), hide_index=True, height=altura)
+def mostrar_resultados(filas, altura="auto"):
+    st.dataframe(pd.DataFrame(filas), hide_index=True, height=altura, placeholder="—", column_config={
+        "Coste": st.column_config.NumberColumn("Coste (pasajero-metros)", format="%.0f"),
+        "Tiempo (ms)": st.column_config.NumberColumn(format="%.4f"),
+        "Estado": st.column_config.TextColumn(width=345),
+    })
+
+
+def colores_grafica(colores=COLORES):
+    return alt.Scale(domain=list(colores), range=list(colores.values()))
+
+
+def grafica_costes(costes, colores=COLORES):
+    datos = pd.DataFrame({"Serie": list(costes), "Coste": list(costes.values()),
+                          "Etiqueta": [cifra(c) for c in costes.values()]})
+    base = alt.Chart(datos).encode(
+        y=alt.Y("Serie:N", title=None, sort=list(costes), axis=alt.Axis(labelLimit=180, labelFontSize=13)),
+        x=alt.X("Coste:Q", title="Pasajero-metros", scale=alt.Scale(domain=[0, max(1, max(costes.values()) * 1.25)]),
+                axis=alt.Axis(tickCount=5, format="~s", gridOpacity=.4)),
+        color=alt.Color("Serie:N", scale=colores_grafica(colores), legend=None),
+        tooltip=[alt.Tooltip("Serie:N", title="Resultado"), alt.Tooltip("Coste:Q", format=".0f")],
+    )
+    barras = base.mark_bar(size=25, cornerRadiusEnd=4)
+    cifras = base.mark_text(align="left", dx=8, fontSize=15, fontWeight="bold").encode(text="Etiqueta:N")
+    st.altair_chart(barras + cifras, height=95 + 29 * len(costes))
+
+
+def cifra(valor):
+    return f"{valor:,}".replace(",", " ")
+
+
+def comparar_asignaciones(resultados, elegido, pasajeros):
+    optimo = validar_optimo(resultados)
+    filas = {n: fila_resultado(n, *r[1:], optimo) for n, r in resultados.items()}
+    costes = {n: r[1] for n, r in resultados.items() if r[1] is not None}
+    if elegido in costes:
+        st.html(f"""<div class="resultado" style="--estado:{COLORES[elegido]}">
+            <b class="punto">{elegido}</b><span><strong>{cifra(costes[elegido])}</strong> pasajero-metros</span>
+            <span>· {filas[elegido]['Estado']}</span></div>""")
+    elif optimo is None:
+        st.error("No existe una asignación válida. Revisa los tamaños y la disponibilidad de las puertas.")
+    else:
+        st.warning("Greedy se ha bloqueado. Selecciona un método exacto para ver una asignación válida.")
+
+    st.subheader("Comparación de algoritmos")
+    if GREEDY in costes and optimo is not None:
+        ahorro = costes[GREEDY] - optimo
+        reduccion = porcentaje(ahorro, costes[GREEDY])
+        cambios = sum(a != b for a, b in zip(resultados[GREEDY][0], resultados[HUNGARO][0]))
+        a, b, c = st.columns(3)
+        a.metric("Ahorro total · pasajero-metros", cifra(ahorro))
+        b.metric("Reducción respecto a Greedy", f"{reduccion} %" if reduccion != "n/d" else "—")
+        c.metric("Aviones que cambian de puerta", cambios)
+        if pasajeros:
+            media = f"{ahorro / pasajeros:.2f}".replace(".", ",")
+            st.caption(f"Frente a Greedy, el método húngaro ahorra **{cifra(ahorro)} pasajero-metros**. "
+                       f"Para los {cifra(pasajeros)} pasajeros, la media es de **{media} m por persona**.")
+    elif GREEDY not in costes:
+        st.caption("Greedy puede bloquearse por sus decisiones anteriores. Un método exacto determina si hay solución.")
+    if len(costes) > 1:
+        grafica_costes(costes)
+    mostrar_resultados(list(filas.values()))
 
 
 def reto_manual(aviones, puertas, problema):
-    with st.expander("Reto opcional · asignación manual"):
-        if max(len(aviones), len(puertas)) > 8:
-            st.caption("El reto admite hasta ocho aviones y ocho puertas.")
-            return
-        st.caption("Elige una puerta por avión para calcular tu coste.")
+    with st.expander("Reto manual · ¿Puedes encontrar la asignación óptima?"):
+        st.caption("Elige una puerta distinta y compatible para cada avión.")
         elecciones = []
         columnas = st.columns(min(len(aviones), 4))
         for i, avion in enumerate(aviones):
             eleccion = columnas[i % 4].selectbox(
-                f"Puerta para {avion[0]}", range(len(puertas)), index=None, placeholder="Elige una puerta",
+                f"{avion[0]} · {sum(avion[1:3])} pax · {TAMANOS[avion[3]-1]}", range(len(puertas)),
+                index=None, placeholder="Elige una puerta",
                 format_func=lambda j: puertas[j][0], key=f"manual_{estado.revision_escenario}_{i}",
             )
             elecciones.append(eleccion)
@@ -181,76 +382,112 @@ def reto_manual(aviones, puertas, problema):
         if errores:
             st.error(" ".join(errores))
             return
-        st.success(f"Coste manual · **{coste}** pasajero-metros")
-        if st.button("Comparar con el método húngaro"):
-            _, optimo, _, _ = resolver_asignacion(hungaro, *problema)
-            brecha = calcular_brecha(coste, optimo)
-            st.info(f"Coste óptimo · **{optimo}** pasajero-metros · Brecha (%) **{brecha}**")
+        a, b = st.columns([1, 2], vertical_alignment="center")
+        a.metric("Tu coste · pasajero-metros", coste)
+        firma = estado.revision_escenario, elecciones
+        if b.button("Comparar con el método húngaro"):
+            if HUNGARO in estado.resultados:
+                optimo = estado.resultados[HUNGARO][1]
+            else:
+                _, optimo, _, _ = resolver_asignacion(hungaro, *problema)
+            estado.comparacion_manual = firma, optimo
+        firma_anterior, optimo = estado.get("comparacion_manual", (None, None))
+        if firma == firma_anterior and optimo is not None:
+            grafica_costes({"Tu asignación": coste, HUNGARO: optimo}, {"Tu asignación": AMBAR, HUNGARO: VERDE})
+            if coste == optimo:
+                st.success("Has encontrado una asignación óptima.")
+            else:
+                brecha = calcular_brecha(coste, optimo)
+                porcentaje_brecha = f" · Brecha del {brecha} %" if brecha != "n/d" else ""
+                st.info(f"Diferencia respecto al óptimo · {coste-optimo} pasajero-metros{porcentaje_brecha}")
 
 
 def simulacion():
     estado.setdefault("ediciones", {})
-    escenarios_por_nombre = {nombre: (aviones, puertas) for nombre, aviones, puertas in escenarios}
-    escenario, metodo, ejecutar, comparar = st.columns([3, 2, 1, 1.5], vertical_alignment="bottom")
-    nombre = escenario.selectbox("Escenario", [*escenarios_por_nombre, ALEATORIO],
-                                 key="escenario", persist_state="session")
-    elegido = metodo.selectbox("Algoritmo", [HUNGARO, GREEDY, BRUTA], key="metodo", persist_state="session")
-    ejecutar = ejecutar.button("Ejecutar", type="primary", width="stretch")
-    comparar = comparar.button("Comparar los tres", width="stretch")
-    originales = escenario_aleatorio() if nombre == ALEATORIO else escenarios_por_nombre[nombre]
+    ejemplos = escenarios_web()
+    escenario, vista, accion = st.columns([4.3, 3.8, 2], vertical_alignment="center")
+    nombre = escenario.segmented_control("Escenario", [*ejemplos, PERSONALIZADO], default=next(iter(ejemplos)),
+                                         required=True, key="escenario", persist_state="session", label_visibility="collapsed")
+    originales = escenario_personalizado() if nombre == PERSONALIZADO else ejemplos[nombre]
     aviones, puertas = estado.ediciones.get(nombre, originales)
-    editar_datos(nombre, aviones, puertas)
+    pasajeros = sum(a[1] + a[2] for a in aviones)
     matriz, indices, prohibitivo = preparar_matriz(aviones, puertas)
     problema = matriz, indices, len(aviones), prohibitivo
+    suficientes = len(indices) >= len(aviones)
 
-    # Un cambio de escenario invalida los resultados y reinicia los selectores del reto.
-    firma = nombre, aviones, puertas
-    firma_anterior, resultados = estado.get("simulacion", (None, {}))
-    if firma != firma_anterior:
-        resultados = {}
+    # La vista anterior y el reto solo tienen sentido con los mismos datos.
+    firma = nombre, aviones, puertas, estado.get("parametros")
+    if firma != estado.get("firma"):
+        estado.firma = firma
+        estado.resultados = {}
         estado.revision_escenario = estado.get("revision_escenario", 0) + 1
-        estado.simulacion = firma, resultados
-    if ejecutar or comparar:
-        resultados.update(resolver_varios(*problema, elegido=None if comparar else elegido))
+        for clave in ("metodo", "ultimo", "anterior", "comparacion_manual"):
+            estado.pop(clave, None)
+    if accion.button("Resolver y comparar", type="primary", icon=":material/play_arrow:",
+                     disabled=not suficientes, width="stretch"):
+        estado.resultados = resolver_varios(*problema)
 
-    asignacion = resultados[elegido][0] if elegido in resultados else None
-    plano, costes = st.columns([1.3, 1], gap="medium")
-    with plano:
-        st.subheader("Plano de la terminal")
-        mostrar_terminal(aviones, puertas, asignacion)
-    with costes:
-        st.subheader("Matriz de costes")
-        if indices:
-            filas = [a[0] for a in aviones] + [f"Ficticia {i+1}" for i in range(len(indices) - len(aviones))]
-            columnas = [puertas[j][0] for j in indices]
-            parejas = [indices.index(j) for j in asignacion] if asignacion else None
-            mostrar_matriz(matriz, filas, columnas, prohibitivo, parejas)
-            st.caption(f"Pasajero-metros · X equivale a M = {prohibitivo}.")
-            st.caption("Coste = pasajeros de salida × distancia a salida + "
-                       "pasajeros en conexión × distancia a conexiones.")
-            if len(indices) > len(aviones):
-                st.caption("Las filas ficticias de coste cero representan las puertas sobrantes.")
-        if len(indices) < len(aviones):
-            st.warning("Puertas disponibles insuficientes para asignar todos los aviones.")
-
+    resultados = estado.resultados
+    asignacion, anterior, situacion = None, None, "pendiente"
     if resultados:
-        st.subheader("Resultados")
-        optimo = validar_optimo(resultados)
-        mostrar_resultados([fila_resultado(n, c, t, e, optimo) for n, (_, c, t, e) in resultados.items()])
-        if resultados.get(GREEDY, (None, None, None))[2] is not None and resultados[GREEDY][0] is None:
-            st.caption("Greedy puede elegir un coste penalizado tras agotar las puertas compatibles. "
-                       "La inviabilidad se comprueba con un método exacto.")
-        coste_greedy = resultados.get(GREEDY, (None, None))[1]
-        if coste_greedy and optimo is not None:
-            reduccion = porcentaje(coste_greedy - optimo, coste_greedy)
-            st.caption(f"Reducción respecto al coste de Greedy · {reduccion} %")
-        st.caption("Cambia el algoritmo para ver su asignación en el plano y en la matriz.")
-    reto_manual(aviones, puertas, problema)
+        ejecutados = [n for n, r in resultados.items() if r[2] is not None]
+        inicial = GREEDY if resultados[GREEDY][0] else HUNGARO
+        elegido = vista.segmented_control("Resultado en el plano", ejecutados, default=inicial, required=True,
+                                         key="metodo", persist_state="session", label_visibility="collapsed")
+        asignacion = resultados[elegido][0]
+        situacion = "valida" if asignacion else "fallo"
+        if elegido != estado.get("ultimo"):
+            estado.anterior = estado.get("ultimo")
+            estado.ultimo = elegido
+        if asignacion and estado.anterior:
+            anterior = resultados[estado.anterior][0]
+    elif not suficientes:
+        vista.caption("Faltan puertas libres. No es posible asignar todos los aviones.")
+        situacion = "fallo"
+    elif len(matriz) > LIMITE_FUERZA_BRUTA:
+        vista.caption(f"Greedy y método húngaro · Fuerza bruta omitida ({len(matriz)} filas).")
+    else:
+        vista.caption("Se compararán Greedy, fuerza bruta y el método húngaro.")
+
+    etiquetas = [("Libre", AZUL), ("Ocupada", ROJO)]
+    if asignacion:
+        etiquetas.append(("Asignada", VERDE))
+        if anterior and anterior != asignacion:
+            etiquetas.append((f"Cambio respecto a {estado.anterior}", AMBAR))
+    else:
+        etiquetas.append(("Pendiente", AMBAR) if situacion == "pendiente" else ("Sin asignar", ROJO))
+    st.html(f"""<div class="indicadores"><span>Aviones <b>{len(aviones)}</b></span>
+        <span>Puertas libres al inicio <b>{len(indices)} / {len(puertas)}</b></span>
+        <span>Pasajeros <b>{cifra(pasajeros)}</b></span>
+        <span>Asignados <b>{len(asignacion or [])}</b></span>{leyenda(*etiquetas)}</div>""")
+    plano = generar_plano(aviones, puertas, asignacion, situacion, anterior)
+    with st.container(horizontal=True, horizontal_alignment="center"):
+        st.image(plano, width="stretch" if len(puertas) > 12 else 980,
+                 alt=f"Plano de {nombre} con {len(asignacion or [])} aviones asignados")
+    if resultados:
+        comparar_asignaciones(resultados, elegido, pasajeros)
+    st.subheader("Matriz de costes")
+    if indices:
+        filas = [a[0] for a in aviones] + [f"Ficticia {i+1}" for i in range(len(indices) - len(aviones))]
+        columnas = [puertas[j][0] for j in indices]
+        parejas = [indices.index(j) for j in asignacion] if asignacion else None
+        mostrar_matriz(matriz, filas, columnas, prohibitivo, parejas)
+        st.caption("Coste en pasajero-metros = pasajeros de salida × distancia a la salida + pasajeros en conexión "
+                   f"× distancia a conexiones. X indica tamaño incompatible (M = {prohibitivo}).")
+        if len(indices) > len(aviones):
+            st.caption("Las filas ficticias de coste cero representan las puertas sobrantes.")
+    else:
+        st.caption("No hay puertas disponibles para formar la matriz.")
+    st.subheader("Panel de vuelos")
+    panel_vuelos(aviones, puertas, asignacion, situacion != "pendiente")
+    editar_datos(nombre, aviones, puertas)
+    if suficientes and max(len(aviones), len(puertas)) <= 8:
+        reto_manual(aviones, puertas, problema)
 
 
 def explicar_hungaro():
     st.header("Método húngaro")
-    ejemplo, selector = st.columns([1, 2])
+    ejemplo, selector, anterior, siguiente = st.columns([2, 2.5, 1, 1], vertical_alignment="bottom")
     nombre = ejemplo.selectbox("Ejemplo", ["Matriz matemática 3 × 3", escenarios[0][0]])
     filas, columnas = ["A", "B", "C"], ["1", "2", "3"]
     if nombre == escenarios[0][0]:
@@ -261,37 +498,52 @@ def explicar_hungaro():
         matriz = [[4, 1, 3], [2, 0, 5], [3, 2, 2]]
     pasos = []
     asignacion, coste = hungaro(matriz, pasos)
-    i = selector.selectbox("Paso", range(len(pasos)), key=f"paso_{nombre}",
+    clave = f"paso_{nombre}"
+    i = selector.selectbox("Ir a la etapa", range(len(pasos)), key=clave,
                            format_func=lambda i: f"{i+1} · {pasos[i]['titulo']}")
+    anterior.button("← Anterior", disabled=i == 0, on_click=estado.update, args=({clave: i-1},), width="stretch")
+    siguiente.button("Siguiente →", disabled=i == len(pasos)-1, on_click=estado.update, args=({clave: i+1},), width="stretch")
     paso = pasos[i]
     titulo = paso["titulo"]
     explicaciones = {
         "Matriz original": "Elige una celda por fila y columna para minimizar la suma de costes.",
         "Reducción de filas": "Resta el mínimo de cada fila a todas sus celdas.",
-        "Reducción de columnas": "Resta el mínimo de cada columna a todas sus celdas. "
-                                 "Las reducciones restan la misma cantidad a toda asignación completa.",
-        "Emparejamiento de ceros": "Los caminos aumentantes permiten cambiar parejas y añadir un cero "
-                                   "independiente sin repetir fila ni columna.",
-        "Cobertura mínima": "Se cubren todos los ceros con las filas no alcanzadas y las columnas "
-                            "alcanzadas en la búsqueda del camino aumentante.",
-        "Menor valor descubierto": f"El menor valor fuera de las líneas es **{paso['minimo']}**.",
-        "Ajuste de la matriz": f"Se resta **{paso['minimo']}** en las celdas descubiertas y se suma en "
-                               "las intersecciones de dos líneas. Aparece al menos un cero nuevo.",
-        "Asignación final": "Un cero independiente por fila y columna alcanza el mínimo de la matriz reducida.",
+        "Reducción de columnas": "Resta el mínimo de cada columna. Cada asignación completa pierde la misma cantidad.",
+        "Emparejamiento de ceros": "Un camino aumentante cambia parejas para añadir un cero independiente.",
+        "Cobertura mínima": "Cubre las filas no alcanzadas y las columnas alcanzadas en la búsqueda.",
+        "Menor valor descubierto": "Busca el menor valor entre las celdas que quedan fuera de las líneas.",
+        "Ajuste de la matriz": "Resta el mínimo en las celdas descubiertas y súmalo en los cruces de dos líneas.",
+        "Asignación final": "Un cero independiente por fila y columna completa la asignación óptima.",
         "Coste sobre la matriz original": "Se suman los costes originales de las parejas elegidas.",
     }
+    st.caption(f"Paso {i+1} de {len(pasos)}")
     st.subheader(titulo)
-    st.write(explicaciones[titulo])
-    anterior = pasos[i-1]["matriz"] if titulo == "Ajuste de la matriz" else None
-    mostrar_matriz(paso["matriz"], filas, columnas, asignacion=paso["asignacion"], cobertura=paso["cobertura"],
-                   minimo=paso["minimo"], anterior=anterior, marcar_ceros=0 < i < len(pasos)-1)
-    if paso["cobertura"]:
-        st.caption("Azul · filas y columnas cubiertas. Ámbar · mínimo descubierto, cuando se calcula.")
-    else:
-        st.caption("Verde · ceros independientes o parejas finales. Azul · otros ceros. Ámbar · celdas ajustadas.")
-    if titulo == "Coste sobre la matriz original":
-        sumandos = " + ".join(str(matriz[i][j]) for i, j in enumerate(asignacion))
-        st.success(f"Coste óptimo · {sumandos} = {coste}")
+    dibujo, detalle = st.columns([1.55, 1], gap="medium")
+    with dibujo:
+        previa = pasos[i-1]["matriz"] if titulo in ("Reducción de filas", "Reducción de columnas", "Ajuste de la matriz") else None
+        mostrar_matriz(paso["matriz"], filas, columnas, asignacion=paso["asignacion"], cobertura=paso["cobertura"],
+                       minimo=paso["minimo"], anterior=previa, traza=True)
+    with detalle:
+        st.write(explicaciones[titulo])
+        if paso["cobertura"]:
+            for etiqueta, nombres, marcas in zip(("Filas", "Columnas"), (filas, columnas), paso["cobertura"]):
+                cubiertas = ", ".join(n for n, cubierta in zip(nombres, marcas) if cubierta)
+                st.markdown(f"**{etiqueta} cubiertas** · {cubiertas or 'Ninguna'}")
+            st.caption("Las líneas azules recorren los bordes de las celdas cubiertas.")
+        if paso["minimo"] is not None:
+            st.metric("Mínimo descubierto", paso["minimo"])
+        if titulo == "Coste sobre la matriz original":
+            sumandos = " + ".join(str(matriz[i][j]) for i, j in enumerate(asignacion))
+            st.metric("Coste óptimo", coste)
+            st.caption(f"{sumandos} = {coste}")
+            st.html(leyenda(("Parejas finales", VERDE)))
+        else:
+            etiquetas = [("Ceros", AZUL)]
+            if paso["asignacion"]:
+                etiquetas.append(("Ceros independientes", VERDE))
+            if previa is not None or paso["minimo"] is not None:
+                etiquetas.append(("Celdas modificadas" if previa is not None else "Mínimo descubierto", AMBAR))
+            st.html(leyenda(*etiquetas))
 
 
 def eficiencia():
@@ -313,16 +565,19 @@ def eficiencia():
         st.subheader("Tiempos medidos")
         tiempos = [fila for fila in filas if (fila["Tiempo (ms)"] or 0) > 0]
         if tiempos:
-            grafica = alt.Chart(pd.DataFrame(tiempos)).mark_line(point=True).encode(
+            grafica = alt.Chart(pd.DataFrame(tiempos)).mark_line(
+                strokeWidth=2.8, point=alt.OverlayMarkDef(filled=True, size=75)
+            ).encode(
                 x=alt.X("n:Q", title="Orden de la matriz", axis=alt.Axis(values=list(tamanos))),
-                y=alt.Y("Tiempo (ms):Q", title="Mediana (ms) · escala logarítmica", scale=alt.Scale(type="log")),
-                color=alt.Color("Algoritmo:N", sort=[GREEDY, BRUTA, HUNGARO]),
-                tooltip=["n:Q", "Algoritmo:N", alt.Tooltip("Tiempo (ms):Q", format=".4g")],
-            ).properties(height=270)
-            st.altair_chart(grafica)
-        st.caption("Fuerza bruta se omite a partir de nueve filas. El cronómetro mide los algoritmos sin traza.")
+                y=alt.Y("Tiempo (ms):Q", title="Mediana (ms) · escala logarítmica", scale=alt.Scale(type="log"),
+                        axis=alt.Axis(tickCount=6, gridOpacity=.45)),
+                color=alt.Color("Algoritmo:N", scale=colores_grafica(), legend=alt.Legend(orient="top", title=None)),
+                tooltip=[alt.Tooltip("n:Q", title="Orden"), "Algoritmo:N", alt.Tooltip("Tiempo (ms):Q", format=".4f")],
+            )
+            st.altair_chart(grafica, height=400)
+        st.caption("El cronómetro mide los algoritmos sin traza. La gráfica solo incluye tiempos de ejecuciones reales.")
         st.subheader("Costes y brechas")
-        mostrar_resultados(filas, altura=370)
+        mostrar_resultados(filas, altura=352)
     st.subheader("Complejidad teórica")
     st.markdown("""
 | Algoritmo | Tiempo en el peor caso | Espacio auxiliar sin traza |
@@ -331,17 +586,22 @@ def eficiencia():
 | Greedy | O(n²) | O(n) |
 | Método húngaro | O(n⁴) | O(n²) |
 """)
-    st.caption("n es el orden de la matriz cuadrada. Las cotas teóricas describen el crecimiento con n.")
+    n = len(preparar_matriz(*escenarios_web()["Hora punta"])[0])
+    st.caption(f"Fuerza bruta evalúa n! permutaciones. Con las {n} filas de Hora punta serían "
+               f"{cifra(factorial(n))}. Por eso se omite si n supera {LIMITE_FUERZA_BRUTA}.")
 
 
 st.set_page_config(page_title="AeroMatch", page_icon="✈️", layout="wide")
-st.title("✈ AeroMatch")
-st.caption("Asignación de aviones a puertas · Estructura de Datos y Algoritmos II")
-apartado = st.segmented_control("Apartados", ["Simulador", "Método húngaro", "Comparación de eficiencia"],
-                               default="Simulador", required=True, label_visibility="collapsed")
+st.html(ESTILOS)
+with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center", key="cabecera"):
+    st.html("""<header class="marca"><span class="marca-icono" aria-hidden="true">✈</span>
+      <div><h1>AeroMatch</h1><p>Asignación de puertas de embarque</p></div></header>""", width="content")
+    apartado = st.segmented_control("Apartados", ["Simulador", "Método húngaro", "Comparación de eficiencia"],
+                                   default="Simulador", required=True, label_visibility="collapsed")
 if apartado == "Simulador":
     simulacion()
 elif apartado == "Método húngaro":
     explicar_hungaro()
 else:
     eficiencia()
+st.caption("Estructura de Datos y Algoritmos II · Desarrollo y revisión con asistencia de Codex y otras herramientas de apoyo.")

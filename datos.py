@@ -1,3 +1,6 @@
+from random import Random
+
+
 # Identificador, pasajeros que salen, pasajeros en conexión y tamaño (1 a 3).
 aviones = [
     ["A", 100, 0, 1],
@@ -123,6 +126,13 @@ def generar_datos(numero_aviones, numero_puertas, generador, con_restricciones=F
 
     return aviones, puertas
 
+
+def escenarios_web():
+    # Casos reproducibles para la demostración en la web.
+    return {
+        "Hora punta": generar_datos(16, 20, Random(2042), True),
+        "Comparación completa": generar_datos(7, 8, Random(2036), True),
+    }
 
 
 def validar_manual(aviones, puertas, elecciones):

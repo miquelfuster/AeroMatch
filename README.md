@@ -12,7 +12,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-Si ya existe el entorno local, omite su creación. La web se abre en [localhost:8501](http://127.0.0.1:8501). En Linux o macOS, usa `./.venv/bin/python` como ejecutable del entorno. Streamlit proporciona la web, pandas las tablas y Altair la gráfica de tiempos.
+Si ya existe el entorno local, omite su creación. Abre [localhost:8501](http://127.0.0.1:8501) en el navegador. En Linux o macOS, usa `./.venv/bin/python` como ejecutable del entorno. Streamlit proporciona la web, pandas las tablas y Altair las gráficas. El plano es un SVG generado en Python y mostrado con `st.image`.
 
 ```powershell
 .\.venv\Scripts\python.exe main.py
@@ -21,6 +21,22 @@ Si ya existe el entorno local, omite su creación. La web se abre en [localhost:
 ```
 
 `main.py` resuelve los siete escenarios por terminal. `pruebas.py` comprueba restricciones, trazas, reproducibilidad y las 19 683 matrices ternarias de orden 3. `comparacion.py` ejecuta la comparación completa con varias semillas y los escenarios con restricciones.
+
+## Simulador
+
+| Escenario | Aviones | Puertas | Semilla | Restricciones |
+|---|---:|---:|---:|---|
+| Hora punta (inicial) | 16 | 20 | 2042 | Sí |
+| Comparación completa | 7 | 8 | 2036 | Sí |
+| Personalizado | 1–20 | 1–24 | 0–4 294 967 295 | Opcionales |
+
+Pulsa **Resolver y comparar** y elige el algoritmo que quieras ver. Cambiar la vista conserva los cálculos y los tiempos. El borde ámbar marca los aviones que cambian de puerta respecto a la solución anterior del mismo escenario. El plano es esquemático. Las distancias para el cálculo proceden de los datos de las puertas.
+
+En **Hora punta** hay 3 103 pasajeros y 19 puertas disponibles. Greedy obtiene 723 908 pasajero-metros y el método húngaro 615 504. La diferencia de 108 404 supone una reducción del 14,97 % y un ahorro medio de 34,94 m por pasajero. En **Comparación completa**, Greedy obtiene 261 257 y ambos métodos exactos obtienen 207 855. Los dos escenarios usan `generar_datos` con semillas fijas.
+
+**Personalizado** comienza con 12 aviones, 16 puertas, semilla 2026 y restricciones activadas. Cambiar los parámetros regenera los datos y descarta las ediciones de ese escenario. Puede no existir una asignación válida. Debajo del plano se pueden consultar los resultados, desplazar la matriz, revisar los vuelos y editar o restaurar los datos. Los cambios se guardan en la sesión.
+
+El reto manual admite hasta ocho aviones y ocho puertas, con suficientes puertas disponibles. Para jugar sin ver el óptimo, abre el reto antes de resolver y pide la comparación cuando tengas una asignación. En **Método húngaro** se puede recorrer la traza de dos ejemplos de orden tres, incluido el aeropuerto original.
 
 ## Modelo matemático
 
@@ -49,6 +65,6 @@ En la web se usan los órdenes 3, 5, 7, 8, 10 y 20, con opción de incluir 50 y 
 
 ## Límites y autoría
 
-Fuerza bruta admite hasta ocho filas. El simulador permite generar hasta diez aviones y doce puertas. La disponibilidad es fija en cada ejecución y los datos editados viven en la sesión. La brecha porcentual queda como `n/d` cuando falta un coste válido o el óptimo vale cero.
+Fuerza bruta admite hasta ocho filas, incluidas las ficticias. En Hora punta tendría que evaluar 19! permutaciones y se omite. La brecha porcentual queda como `n/d` cuando falta un coste válido o el óptimo vale cero. La reducción porcentual requiere un coste de Greedy distinto de cero.
 
-El desarrollo y la revisión contaron con asistencia de Codex. La exposición y cualquier declaración académica formal deben ajustarse a las normas de la asignatura.
+El desarrollo y la revisión contaron con asistencia de Codex y otras herramientas de apoyo. El plano y los dos escenarios reproducibles se adaptaron a partir del código de referencia aportado para esta práctica. La exposición y cualquier declaración académica formal deben ajustarse a las normas de la asignatura.
