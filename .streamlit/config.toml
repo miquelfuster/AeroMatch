@@ -1,0 +1,17 @@
+[theme]
+base = "dark"
+primaryColor = "#7BCBFF"
+backgroundColor = "#0A1728"
+secondaryBackgroundColor = "#13263C"
+textColor = "#E8F3FF"
+borderColor = "#36516E"
+chartCategoricalColors = ["#7BCBFF", "#F5C96B", "#6AE0AA"]
+
+[client]
+toolbarMode = "minimal"
+
+[server]
+address = "127.0.0.1"
+
+[browser]
+gatherUsageStats = false

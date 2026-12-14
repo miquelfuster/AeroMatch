@@ -1,0 +1,160 @@
+from itertools import permutations
+from random import Random
+
+from algoritmos import fuerza_bruta, greedy, hungaro, resolver_asignacion
+from comparacion import calcular_brecha
+from datos import calcular_matriz_costes, escenarios, es_compatible, generar_datos, preparar_matriz
+
+
+def coste_referencia(aviones, puertas):
+    # Enumeración rectangular de puertas reales, independiente de la matriz penalizada.
+    disponibles = [puerta for puerta in puertas if puerta[4]]
+    mejor_coste = None
+    for candidatas in permutations(disponibles, len(aviones)):
+        if any(avion[3] > puerta[3] for avion, puerta in zip(aviones, candidatas)):
+            continue
+        coste = 0
+        for avion, puerta in zip(aviones, candidatas):
+            coste += avion[1] * puerta[1] + avion[2] * puerta[2]
+        if mejor_coste is None or coste < mejor_coste:
+            mejor_coste = coste
+    return mejor_coste
+
+
+def comprobar_escenario(aviones, puertas):
+    matriz, indices, prohibitivo = preparar_matriz(aviones, puertas)
+    costes_originales = calcular_matriz_costes(aviones, puertas)
+    costes_validos = []
+    assert indices == [i for i, puerta in enumerate(puertas) if puerta[4]]
+    assert len(matriz) == max(len(aviones), len(indices))
+    for i, fila in enumerate(matriz):
+        assert len(fila) == len(indices)
+        for j, indice in enumerate(indices):
+            if i >= len(aviones):
+                assert fila[j] == 0
+            elif es_compatible(aviones[i], puertas[indice]):
+                assert fila[j] == costes_originales[i][indice]
+                costes_validos.append(fila[j])
+            else:
+                assert fila[j] == prohibitivo
+    assert prohibitivo == len(indices) * max(costes_validos, default=0) + 1
+
+    copia = [fila[:] for fila in matriz]
+    resultados = []
+    for algoritmo in [greedy, fuerza_bruta, hungaro]:
+        asignacion, coste, tiempo, estado = resolver_asignacion(
+            algoritmo, matriz, indices, len(aviones), prohibitivo
+        )
+        assert matriz == copia
+        if len(indices) < len(aviones):
+            assert estado == "Puertas disponibles insuficientes"
+            assert tiempo is None
+        else:
+            assert tiempo >= 0
+        if asignacion is None:
+            assert coste is None
+        else:
+            assert len(asignacion) == len(set(asignacion)) == len(aviones)
+            for i, puerta in enumerate(asignacion):
+                assert puerta in indices
+                assert es_compatible(aviones[i], puertas[puerta])
+            assert coste == sum(costes_originales[i][puerta] for i, puerta in enumerate(asignacion))
+        resultados.append((asignacion, coste, estado))
+
+    resultado_greedy, resultado_bruto, resultado_hungaro = resultados
+    assert resultado_bruto[1:] == resultado_hungaro[1:]
+    assert resultado_hungaro[1] == coste_referencia(aviones, puertas), (aviones, puertas)
+    if resultado_greedy[0] is not None:
+        assert resultado_hungaro[1] <= resultado_greedy[1]
+    return resultados
+
+
+def comprobar_matriz(matriz, coste_esperado=None):
+    original = [fila[:] for fila in matriz]
+    costes = []
+    for algoritmo in [greedy, fuerza_bruta, hungaro]:
+        asignacion, coste = algoritmo(matriz)
+        assert matriz == original
+        assert sorted(asignacion) == list(range(len(matriz)))
+        assert coste == sum(matriz[fila][columna] for fila, columna in enumerate(asignacion))
+        costes.append(coste)
+    coste_greedy, coste_bruto, coste_hungaro = costes
+    assert coste_bruto == coste_hungaro <= coste_greedy, matriz
+    if coste_esperado is not None:
+        assert coste_hungaro == coste_esperado
+
+
+def comprobar_pasos_hungaro():
+    matriz = [[4, 1, 3], [2, 0, 5], [3, 2, 2]]
+    original = [fila[:] for fila in matriz]
+    pasos = []
+    asignacion, coste = hungaro(matriz, pasos=pasos)
+    assert matriz == original == pasos[0]["matriz"]
+    assert (asignacion, coste) == hungaro(matriz) == ([1, 0, 2], 5)
+    assert pasos[1]["matriz"] == [[3, 0, 2], [2, 0, 5], [1, 0, 0]]
+    assert pasos[2]["matriz"] == [[2, 0, 2], [1, 0, 5], [0, 0, 0]]
+    for cobertura, ajuste in zip(pasos, pasos[1:]):
+        if cobertura["titulo"] == "Cobertura mínima":
+            assert cobertura["cobertura"] == ([False, False, True], [False, True, False])
+            assert ajuste["titulo"] == "Ajuste de la matriz"
+            assert ajuste["minimo"] == 1
+            assert ajuste["matriz"] == [[1, 0, 1], [0, 0, 4], [0, 1, 0]]
+            break
+    else:
+        assert False, "El ejemplo debe pasar por una cobertura y un ajuste"
+    assert pasos[-1]["asignacion"] == asignacion
+
+
+def ejecutar_pruebas():
+    resultados = [comprobar_escenario(aviones, puertas) for _, aviones, puertas in escenarios]
+    assert resultados[0][0][:2] == ([0, 1, 2], 71000)
+    assert resultados[0][1][:2] == resultados[0][2][:2] == ([1, 0, 2], 61000)
+    assert resultados[1][2][:2] == ([0, 1, 2], 71000)
+    assert resultados[2][2][1] == 47000
+    assert resultados[3][2][:2] == ([2, 0, 3], 61000)
+    assert resultados[4][0] == (None, None, "Greedy no encontró una asignación válida")
+    assert resultados[4][2][:2] == ([1, 0], 300)
+    assert resultados[5][0][2] == "Greedy no encontró una asignación válida"
+    assert resultados[5][2] == (None, None, "No existe una asignación válida")
+    assert resultados[6][2] == (None, None, "Puertas disponibles insuficientes")
+
+    aviones = [["A", 0, 0, 3]]
+    assert comprobar_escenario(aviones, [["G1", 1, 1, 1, True]])[2][1] is None
+    assert comprobar_escenario(aviones, [["G1", 1, 1, 3, True]])[2][1] == 0
+    assert comprobar_escenario(aviones, [["G1", 1, 1, 3, False]])[2][1] is None
+    assert calcular_brecha(None, 300) == calcular_brecha(0, 0) == calcular_brecha(1, None) == "n/d"
+    assert calcular_brecha(375, 300) == "25,00"
+
+    comprobar_matriz([[7]], 7)
+    comprobar_matriz([[6, 6], [6, 6]], 12)
+    comprobar_matriz([[0, 0], [0, 0]], 0)
+    comprobar_matriz([[1, 1, 9], [1, 1, 9], [9, 9, 0]], 2)
+    comprobar_matriz([[4, 1, 3], [2, 0, 5], [3, 2, 2]], 5)
+    comprobar_pasos_hungaro()
+    comprobar_matriz([[1, 1], [1, 9]], 2)
+    assert greedy([[1, 1], [1, 9]]) == ([0, 1], 10)
+
+    matriz_grande = [[0] * 9 for _ in range(9)]
+    asignacion, coste, tiempo, estado = resolver_asignacion(fuerza_bruta, matriz_grande, list(range(9)), 9, 1)
+    assert asignacion is None and coste is None and tiempo is None
+    assert "omitida" in estado
+
+    generador = Random(107)
+    for _ in range(120):
+        aviones, puertas = generar_datos(
+            generador.randint(1, 5), generador.randint(1, 6), generador, con_restricciones=True
+        )
+        comprobar_escenario(aviones, puertas)
+
+    generador = Random(108)
+    for n in range(1, 7):
+        for _ in range(20):
+            matriz = [[generador.randint(0, 20) for _ in range(n)] for _ in range(n)]
+            comprobar_matriz(matriz)
+
+    print("Pruebas superadas: 130 escenarios con referencia directa y 126 matrices cuadradas.")
+    print("También se verificaron la traza del húngaro, los empates, las brechas y el límite de fuerza bruta.")
+
+
+if __name__ == "__main__":
+    ejecutar_pruebas()
