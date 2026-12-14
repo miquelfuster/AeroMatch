@@ -56,7 +56,7 @@ def es_compatible(avion, puerta):
 
 
 def validar_datos(aviones, puertas):
-    for registros, longitud, etiqueta in [(aviones, 4, "aviones"), (puertas, 5, "puertas")]:
+    for registros, longitud, etiqueta, limite in [(aviones, 4, "aviones", 1000), (puertas, 5, "puertas", 10000)]:
         if not registros:
             return f"El escenario debe contener {etiqueta}."
         identificadores = set()
@@ -68,7 +68,6 @@ def validar_datos(aviones, puertas):
                 return f"Los identificadores de {etiqueta} deben ser únicos y no pueden estar vacíos."
             identificadores.add(identificador)
             for valor in (valor1, valor2):
-                limite = 1000 if longitud == 4 else 10000
                 if type(valor) is not int or not 0 <= valor <= limite:
                     return f"En la tabla de {etiqueta} usa enteros entre 0 y {limite}."
             if type(tamano) is not int or tamano not in (1, 2, 3):
@@ -142,6 +141,7 @@ def validar_manual(aviones, puertas, elecciones):
     if len(elecciones) != len(aviones):
         return validas, 0, ["Se necesita una elección por avión."]
     costes = calcular_matriz_costes(aviones, puertas)
+    puertas_elegidas = [eleccion for eleccion in elecciones if type(eleccion) is int]
     acumulado = 0
     for i, j in enumerate(elecciones):
         avion = aviones[i]
@@ -152,7 +152,7 @@ def validar_manual(aviones, puertas, elecciones):
         else:
             puerta = puertas[j]
             pareja = f"{avion[0]} → {puerta[0]}"
-            repetida = elecciones.count(j) > 1
+            repetida = puertas_elegidas.count(j) > 1
             if repetida:
                 errores.append(f"{pareja} · puerta repetida.")
             if not es_compatible(avion, puerta):

@@ -42,13 +42,12 @@ def validar_optimo(resultados):
     return exactos[0] if exactos else None
 
 
-def resolver_varios(matriz, indices, cantidad, prohibitivo, repeticiones=1, elegido=None):
+def resolver_varios(matriz, indices, cantidad, prohibitivo, repeticiones=1):
     resultados = {}
     for nombre, algoritmo in algoritmos_disponibles:
-        if elegido is None or elegido == nombre:
-            resultados[nombre] = resolver_asignacion(
-                algoritmo, matriz, indices, cantidad, prohibitivo, repeticiones
-            )
+        resultados[nombre] = resolver_asignacion(
+            algoritmo, matriz, indices, cantidad, prohibitivo, repeticiones
+        )
     return resultados
 
 

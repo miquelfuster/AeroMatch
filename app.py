@@ -73,10 +73,10 @@ ESTILOS = """
 
 def generar_plano(aviones, puertas, asignacion=None, estado="pendiente", anterior=None):
     """Índices de puertas originales, no columnas de la matriz penalizada.
-    estado: pendiente, valida, fallo u omitida. anterior: solución válida opcional.
+    El estado puede ser pendiente, valida o fallo. La solución anterior es opcional.
     Las posiciones son esquemáticas, no distancias del modelo matemático.
     """
-    if estado not in ("pendiente", "valida", "fallo", "omitida"):
+    if estado not in ("pendiente", "valida", "fallo"):
         raise ValueError("Estado del plano desconocido")
     if not puertas or len(puertas) > MAX_PUERTAS or len(aviones) > MAX_AVIONES:
         raise ValueError(f"El plano admite hasta {MAX_AVIONES} aviones y entre 1 y {MAX_PUERTAS} puertas.")
@@ -99,9 +99,6 @@ def generar_plano(aviones, puertas, asignacion=None, estado="pendiente", anterio
     columnas = min(10, (ancho-48)//105, len(aviones))
     filas_espera = (len(aviones) + columnas - 1) // columnas if columnas and asignacion is None else 0
     alto = base + (30 + filas_espera * 57 if filas_espera else 0)
-    titulo_espera = {"pendiente": "PENDIENTES DE ASIGNACIÓN", "fallo": "SIN ASIGNACIÓN VÁLIDA",
-                     "omitida": "ALGORITMO NO EJECUTADO"}.get(estado, "")
-    color_espera = ROJO if estado == "fallo" else AMBAR
     svg = [f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
       viewBox="0 0 {ancho} {alto}" font-family="Arial,sans-serif" text-anchor="middle" fill="#e9f4ff">
       <title>Plano esquemático de AeroMatch</title>
@@ -177,6 +174,8 @@ def generar_plano(aviones, puertas, asignacion=None, estado="pendiente", anterio
         svg.append(f'''<text x="{x}" y="{etiqueta_y}" font-size="17" font-weight="bold" fill="{color}">{texto}</text>
           <text x="{x}" y="{etiqueta_y+16}" font-size="14" fill="#c6daea">{detalle}</text>''')
     if filas_espera:
+        titulo_espera = "SIN ASIGNACIÓN VÁLIDA" if estado == "fallo" else "PENDIENTES DE ASIGNACIÓN"
+        color_espera = ROJO if estado == "fallo" else AMBAR
         svg.append(f'<text x="28" y="{base+11}" text-anchor="start" font-size="14" letter-spacing="1" fill="{color_espera}">{titulo_espera}</text>')
         columnas = (len(aviones) + filas_espera - 1) // filas_espera
         paso = min(170, (ancho-48)/columnas)
@@ -196,10 +195,13 @@ def leyenda(*etiquetas):
 
 def panel_vuelos(aviones, puertas, asignacion, calculado):
     filas = []
+    texto, color = "Pendiente", AMBAR
+    if asignacion:
+        texto, color = "Asignado", VERDE
+    elif calculado:
+        texto, color = "Sin asignar", ROJO
     for i, (nombre, salida, conexion, tamano) in enumerate(aviones):
         puerta = escape(puertas[asignacion[i]][0]) if asignacion else "—"
-        texto, color = ("Asignado", VERDE) if asignacion else (
-            ("Sin asignar", ROJO) if calculado else ("Pendiente", AMBAR))
         filas.append(f'<tr><td>{escape(nombre)}</td><td>{salida+conexion}</td><td>{TAMANOS[tamano-1]}</td>'
                      f'<td>{puerta}</td><td class="punto" style="--estado:{color}">{texto}</td></tr>')
     st.html('<div class="tabla-marco"><table class="aero-tabla vuelos"><thead><tr><th>Vuelo</th><th>Pax</th>'
@@ -212,10 +214,11 @@ def mostrar_matriz(matriz, filas, columnas, prohibitivo=None, asignacion=None, c
     tabla = [f"<thead><tr><th scope='col'>{'Fila' if traza else 'Avión'}</th>{encabezado}</tr></thead><tbody>"]
     for i, fila in enumerate(matriz):
         tabla.append(f"<tr><th scope='row'>{escape(filas[i])}</th>")
+        fila_cubierta = cobertura[0][i] if cobertura else False
         for j, valor in enumerate(fila):
             clases = []
             texto = str(valor)
-            fila_cubierta, columna_cubierta = (cobertura[0][i], cobertura[1][j]) if cobertura else (False, False)
+            columna_cubierta = cobertura[1][j] if cobertura else False
             if valor == prohibitivo:
                 texto = "X"
                 clases.append("prohibida")
@@ -333,8 +336,12 @@ def cifra(valor):
 
 def comparar_asignaciones(resultados, elegido, pasajeros):
     optimo = validar_optimo(resultados)
-    filas = {n: fila_resultado(n, *r[1:], optimo) for n, r in resultados.items()}
-    costes = {n: r[1] for n, r in resultados.items() if r[1] is not None}
+    filas = {}
+    costes = {}
+    for nombre, (_, coste, tiempo, mensaje) in resultados.items():
+        filas[nombre] = fila_resultado(nombre, coste, tiempo, mensaje, optimo)
+        if coste is not None:
+            costes[nombre] = coste
     if elegido in costes:
         st.html(f"""<div class="resultado" style="--estado:{COLORES[elegido]}">
             <b class="punto">{elegido}</b><span><strong>{cifra(costes[elegido])}</strong> pasajero-metros</span>
@@ -450,6 +457,7 @@ def simulacion():
         vista.caption("Se compararán Greedy, fuerza bruta y el método húngaro.")
 
     etiquetas = [("Libre", AZUL), ("Ocupada", ROJO)]
+    asignados = len(asignacion) if asignacion else 0
     if asignacion:
         etiquetas.append(("Asignada", VERDE))
         if anterior and anterior != asignacion:
@@ -459,11 +467,11 @@ def simulacion():
     st.html(f"""<div class="indicadores"><span>Aviones <b>{len(aviones)}</b></span>
         <span>Puertas libres al inicio <b>{len(indices)} / {len(puertas)}</b></span>
         <span>Pasajeros <b>{cifra(pasajeros)}</b></span>
-        <span>Asignados <b>{len(asignacion or [])}</b></span>{leyenda(*etiquetas)}</div>""")
+        <span>Asignados <b>{asignados}</b></span>{leyenda(*etiquetas)}</div>""")
     plano = generar_plano(aviones, puertas, asignacion, situacion, anterior)
     with st.container(horizontal=True, horizontal_alignment="center"):
         st.image(plano, width="stretch" if len(puertas) > 12 else 980,
-                 alt=f"Plano de {nombre} con {len(asignacion or [])} aviones asignados")
+                 alt=f"Plano de {nombre} con {asignados} aviones asignados")
     if resultados:
         comparar_asignaciones(resultados, elegido, pasajeros)
     st.subheader("Matriz de costes")

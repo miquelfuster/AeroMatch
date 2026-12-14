@@ -34,7 +34,7 @@ Pulsa **Resolver y comparar** y elige el algoritmo que quieras ver. Cambiar la v
 
 En **Hora punta** hay 3 103 pasajeros y 19 puertas disponibles. Greedy obtiene 723 908 pasajero-metros y el método húngaro 615 504. La diferencia de 108 404 supone una reducción del 14,97 % y un ahorro medio de 34,94 m por pasajero. En **Comparación completa**, Greedy obtiene 261 257 y ambos métodos exactos obtienen 207 855. Los dos escenarios usan `generar_datos` con semillas fijas.
 
-**Personalizado** comienza con 12 aviones, 16 puertas, semilla 2026 y restricciones activadas. Cambiar los parámetros regenera los datos y descarta las ediciones de ese escenario. Puede no existir una asignación válida. Debajo del plano se pueden consultar los resultados, desplazar la matriz, revisar los vuelos y editar o restaurar los datos. Los cambios se guardan en la sesión.
+**Personalizado** comienza con 12 aviones, 16 puertas, semilla 2026 y restricciones activadas. Cambiar los parámetros regenera los datos y descarta las ediciones de ese escenario. Con 20 aviones, 24 puertas, semilla 2002 y restricciones activadas, Greedy se bloquea y el método húngaro encuentra una solución. Debajo del plano se pueden consultar los resultados, desplazar la matriz, revisar los vuelos y editar o restaurar los datos. Los cambios se guardan en la sesión.
 
 El reto manual admite hasta ocho aviones y ocho puertas, con suficientes puertas disponibles. Para jugar sin ver el óptimo, abre el reto antes de resolver y pide la comparación cuando tengas una asignación. En **Método húngaro** se puede recorrer la traza de dos ejemplos de orden tres, incluido el aeropuerto original.
 
@@ -59,7 +59,7 @@ Cada incompatibilidad de tamaño se representa con una X y se calcula como `M = 
 
 Un bloqueo de Greedy puede deberse a sus decisiones previas. En el aeropuerto original da **71 000** y los dos métodos exactos dan **61 000**. La reducción del **14,08 %** se calcula sobre el coste de Greedy. La brecha del **16,39 %** se calcula sobre el óptimo.
 
-El método húngaro de clase hace búsquedas y ajustes de O(n²). Cada ajuste sin aumento amplía el conjunto alcanzable. Con hasta O(n) ajustes por aumento y n aumentos se obtiene la cota O(n⁴).
+En el método húngaro cada búsqueda y ajuste cuesta O(n²). El ajuste conserva los caminos alternantes ya alcanzados y crea al menos un cero que llega a una columna nueva. Hay hasta O(n) ajustes entre aumentos y n aumentos, lo que da la cota O(n⁴).
 
 En la web se usan los órdenes 3, 5, 7, 8, 10 y 20, con opción de incluir 50 y 100. Cada par de semilla y tamaño genera una matriz independiente, común a los tres métodos. Se toma la mediana de tres tiempos con `perf_counter()`, con la semilla 2026. La generación, la traza y la presentación quedan fuera del cronómetro. Los tiempos dependen del equipo.
 

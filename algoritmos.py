@@ -199,12 +199,12 @@ def resolver_asignacion(algoritmo, matriz, indices_puertas, numero_aviones, proh
         return None, None, None, "Puertas disponibles insuficientes"
 
     n = len(matriz)
-    if not 0 < numero_aviones <= n or len(indices_puertas) != n or any(len(fila) != n for fila in matriz):
+    if numero_aviones > n or len(indices_puertas) != n or any(len(fila) != n for fila in matriz):
         return None, None, None, "Se necesita una matriz cuadrada de costes no vacía"
     if any(type(coste) is not int or coste < 0 for fila in matriz for coste in fila):
         return None, None, None, "Los costes deben ser enteros no negativos"
 
-    if algoritmo is fuerza_bruta and len(matriz) > LIMITE_FUERZA_BRUTA:
+    if algoritmo is fuerza_bruta and n > LIMITE_FUERZA_BRUTA:
         return None, None, None, f"Fuerza bruta omitida a partir de {LIMITE_FUERZA_BRUTA + 1} filas"
 
     asignacion, coste, tiempo = medir_algoritmo(algoritmo, matriz, repeticiones)

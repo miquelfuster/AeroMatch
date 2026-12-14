@@ -166,6 +166,9 @@ def comprobar_manual():
     assert validar_manual(aviones, puertas, [1, 0, 2]) == ([1, 0, 2], 61000, [])
     assert validar_manual(aviones, puertas, [0, 1, 2]) == ([0, 1, 2], 71000, [])
     assert validar_manual(aviones, puertas, [0, 0, 2])[:2] == ([None, None, 2], 21000)
+    assert validar_manual(aviones, puertas, [True, 1, 2]) == (
+        [None, 1, 2], 61000, ["A tiene una puerta desconocida."]
+    )
     for elecciones in ([], [0, 1], [0, 1, None], [0, 0, 1], [0, 1, 3], [-1, 1, 0], [True, 0, 2]):
         assert validar_manual(aviones, puertas, elecciones)[2]
     assert "ocupada" in validar_manual(*escenarios[3][1:], [1, 0, 3])[2][0]
@@ -230,6 +233,17 @@ def comprobar_simulador():
         inicial = resultados["Greedy"][0]
         final = resultados["Método húngaro"][0]
         assert sum(a != b for a, b in zip(inicial, final)) == cambios
+
+    aviones, puertas = generar_datos(20, 24, Random(2002), con_restricciones=True)
+    matriz, indices, prohibitivo = preparar_matriz(aviones, puertas)
+    resultados = resolver_varios(matriz, indices, len(aviones), prohibitivo)
+    assert sum(avion[1] + avion[2] for avion in aviones) == 3967
+    assert resultados["Greedy"][:2] == (None, None)
+    assert resultados["Greedy"][3] == "Greedy no encontró una asignación válida"
+    asignacion, coste, _, estado = resultados["Método húngaro"]
+    assert estado == "Asignación óptima" and coste == 789326 and len(asignacion) == 20
+    assert validar_manual(aviones, puertas, asignacion) == (asignacion, coste, [])
+    comprobar_traza(matriz)
 
 
 def ejecutar_pruebas():
