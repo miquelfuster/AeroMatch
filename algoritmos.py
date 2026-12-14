@@ -162,7 +162,11 @@ def hungaro(matriz, pasos=None):
             if pasos is not None:
                 registrar_paso(pasos, "Ajuste de la matriz", reducida, puerta_por_fila, minimo=minimo)
 
-    return puerta_por_fila, calcular_coste(matriz, puerta_por_fila)
+    coste = calcular_coste(matriz, puerta_por_fila)
+    if pasos is not None:
+        registrar_paso(pasos, "Asignación final", reducida, puerta_por_fila)
+        registrar_paso(pasos, "Coste sobre la matriz original", matriz, puerta_por_fila)
+    return puerta_por_fila, coste
 
 
 def medir_algoritmo(algoritmo, matriz, repeticiones=1):
@@ -178,6 +182,12 @@ def medir_algoritmo(algoritmo, matriz, repeticiones=1):
 def resolver_asignacion(algoritmo, matriz, indices_puertas, numero_aviones, prohibitivo, repeticiones=1):
     if len(indices_puertas) < numero_aviones:
         return None, None, None, "Puertas disponibles insuficientes"
+
+    n = len(matriz)
+    if not 0 < numero_aviones <= n or len(indices_puertas) != n or any(len(fila) != n for fila in matriz):
+        return None, None, None, "Se necesita una matriz cuadrada de costes no vacía"
+    if any(type(coste) is not int or coste < 0 for fila in matriz for coste in fila):
+        return None, None, None, "Los costes deben ser enteros no negativos"
 
     if algoritmo is fuerza_bruta and len(matriz) > LIMITE_FUERZA_BRUTA:
         return None, None, None, f"Fuerza bruta omitida a partir de {LIMITE_FUERZA_BRUTA + 1} filas"

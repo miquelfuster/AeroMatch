@@ -52,6 +52,28 @@ def es_compatible(avion, puerta):
     return puerta[4] and avion[3] <= puerta[3]
 
 
+def validar_datos(aviones, puertas):
+    for registros, longitud, etiqueta in [(aviones, 4, "aviones"), (puertas, 5, "puertas")]:
+        if not registros:
+            return f"El escenario debe contener {etiqueta}."
+        identificadores = set()
+        for registro in registros:
+            if len(registro) != longitud:
+                return f"Hay una fila incompleta en la tabla de {etiqueta}."
+            identificador, valor1, valor2, tamano = registro[:4]
+            if not isinstance(identificador, str) or not identificador.strip() or identificador in identificadores:
+                return f"Los identificadores de {etiqueta} deben ser únicos y no pueden estar vacíos."
+            identificadores.add(identificador)
+            for valor in (valor1, valor2):
+                if type(valor) is not int or valor < 0:
+                    return "Los pasajeros y las distancias deben ser enteros no negativos."
+            if type(tamano) is not int or tamano not in (1, 2, 3):
+                return "Los tamaños deben ser 1, 2 o 3."
+            if longitud == 5 and type(registro[4]) is not bool:
+                return "La disponibilidad de cada puerta debe estar marcada o desmarcada."
+    return None
+
+
 def preparar_matriz(aviones, puertas):
     indices_puertas = []
     for indice, puerta in enumerate(puertas):

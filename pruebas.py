@@ -2,8 +2,8 @@ from itertools import permutations
 from random import Random
 
 from algoritmos import fuerza_bruta, greedy, hungaro, resolver_asignacion
-from comparacion import calcular_brecha
-from datos import calcular_matriz_costes, escenarios, es_compatible, generar_datos, preparar_matriz
+from comparacion import calcular_brecha, resultados_experimento
+from datos import calcular_matriz_costes, escenarios, es_compatible, generar_datos, preparar_matriz, validar_datos
 
 
 def coste_referencia(aviones, puertas):
@@ -103,6 +103,30 @@ def comprobar_pasos_hungaro():
     else:
         assert False, "El ejemplo debe pasar por una cobertura y un ajuste"
     assert pasos[-1]["asignacion"] == asignacion
+    assert pasos[-1]["matriz"] == original
+
+
+def comprobar_validacion_y_experimentos():
+    _, aviones, puertas = escenarios[0]
+    assert validar_datos(aviones, puertas) is None
+    assert validar_datos([aviones[0], aviones[0]], puertas)
+    assert validar_datos(aviones, [puertas[0], puertas[0]])
+    assert validar_datos([["A", -1, 0, 1]], puertas)
+    assert validar_datos([["A", 1.5, 0, 1]], puertas)
+    assert validar_datos([["A", 1, 0, 4]], puertas)
+    assert validar_datos(aviones, [["G1", 1, -3, 3, True]])
+    assert validar_datos(aviones, [["G1", 1, 1, 3, "sí"]])
+    assert validar_datos(aviones, [])
+    assert resolver_asignacion(hungaro, [], [], 0, 1)[:3] == (None, None, None)
+    assert resolver_asignacion(hungaro, [[1, 2]], [0], 1, 3)[:3] == (None, None, None)
+    assert resolver_asignacion(hungaro, [[-1]], [0], 1, 3)[:3] == (None, None, None)
+
+    datos1 = generar_datos(3, 6, Random(2026), con_restricciones=True)
+    datos2 = generar_datos(3, 6, Random(2026), con_restricciones=True)
+    assert datos1 == datos2
+    filas = list(resultados_experimento(2026, [3, 9], 1))
+    assert filas[0][2] == filas[0][3][1][1] == filas[0][3][2][1]
+    assert filas[1][3][1][1:] == (None, None, "Omitida por coste computacional")
 
 
 def ejecutar_pruebas():
@@ -131,6 +155,7 @@ def ejecutar_pruebas():
     comprobar_matriz([[1, 1, 9], [1, 1, 9], [9, 9, 0]], 2)
     comprobar_matriz([[4, 1, 3], [2, 0, 5], [3, 2, 2]], 5)
     comprobar_pasos_hungaro()
+    comprobar_validacion_y_experimentos()
     comprobar_matriz([[1, 1], [1, 9]], 2)
     assert greedy([[1, 1], [1, 9]]) == ([0, 1], 10)
 
@@ -154,6 +179,7 @@ def ejecutar_pruebas():
 
     print("Pruebas superadas: 130 escenarios con referencia directa y 126 matrices cuadradas.")
     print("También se verificaron la traza del húngaro, los empates, las brechas y el límite de fuerza bruta.")
+    print("Validación de datos y reproducibilidad experimental comprobadas.")
 
 
 if __name__ == "__main__":
