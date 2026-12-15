@@ -5,6 +5,7 @@ from algoritmos import fuerza_bruta, greedy, hungaro, resolver_asignacion
 from comparacion import calcular_brecha, generar_matriz, porcentaje, resolver_varios, resultados_experimento, validar_optimo
 from datos import calcular_matriz_costes, escenarios, escenarios_web, es_compatible, generar_datos
 from datos import preparar_matriz, validar_datos, validar_manual
+from datos import calcular_coste_conexiones, distancia_a_salida, distancia_entre_puertas, preparar_matriz_conexiones
 
 
 def coste_referencia(aviones, puertas):
@@ -246,6 +247,112 @@ def comprobar_simulador():
     comprobar_traza(matriz)
 
 
+def comprobar_ejemplo_conexiones():
+    g1 = ["G1", 0, "norte", 3, "libre", None]
+    g2 = ["G2", 100, "sur", 3, "libre", None]
+    g3 = ["G3", 150, "norte", 3, "conexion", "C1"]
+    g4 = ["G4", 0, "sur", 3, "conexion", "C2"]
+    a = ["A", 100, {"C1": 50}, 2]
+    b = ["B", 0, {"C1": 20, "C2": 80}, 2]
+
+    assert distancia_a_salida(g1) == 30
+    assert distancia_a_salida(g2) == 130
+    for origen, destino, metros in ((g1, g1, 0), (g1, g2, 160), (g1, g3, 210),
+                                    (g2, g3, 110), (g1, g4, 60), (g2, g4, 160)):
+        assert distancia_entre_puertas(origen, destino) == distancia_entre_puertas(destino, origen) == metros
+
+    # Cálculo de referencia con los recorridos del enunciado, sin funciones del modelo.
+    esperada = [[100 * 30 + 50 * 210, 100 * 130 + 50 * 110],
+                [20 * 210 + 80 * 60, 20 * 110 + 80 * 160]]
+    assert esperada == [[13500, 18500], [9000, 15000]]
+    matriz, indices, prohibitivo = preparar_matriz_conexiones([a, b], [g1, g2, g3, g4])
+    assert matriz == esperada and indices == [0, 1] and prohibitivo == 37001
+    assert calcular_coste_conexiones(b, g1, {"C1": g3, "C2": g4}) == 9000
+
+    coste_greedy = esperada[0][0] + esperada[1][1]
+    coste_optimo = esperada[0][1] + esperada[1][0]
+    assert (coste_greedy, coste_optimo) == (28500, 27500)
+    for algoritmo, asignacion, coste in ((greedy, [0, 1], coste_greedy),
+                                         (fuerza_bruta, [1, 0], coste_optimo),
+                                         (hungaro, [1, 0], coste_optimo)):
+        assert resolver_asignacion(algoritmo, matriz, indices, 2, prohibitivo)[:2] == (asignacion, coste)
+
+
+def comprobar_asignaciones_conexiones():
+    libre_pequena = ["G1", 0, "norte", 1, "libre", None]
+    libre_grande = ["G2", 100, "sur", 3, "libre", None]
+    bloqueada = ["G3", 0, "sur", 3, "bloqueada", None]
+    conexion = ["G4", 50, "norte", 3, "conexion", "C1"]
+    libre_lejana = ["G5", 200, "norte", 1, "libre", None]
+    salida = ["A", 7, {}, 3]
+    escala = ["B", 0, {"C1": 3}, 1]
+    puertas = [bloqueada, libre_pequena, conexion, libre_grande, libre_lejana]
+
+    matriz, indices, prohibitivo = preparar_matriz_conexiones([salida, escala], puertas)
+    assert indices == [1, 3, 4]
+    assert matriz == [[2731, 910, 2731], [330, 330, 630], [0, 0, 0]]
+    assert prohibitivo == 3 * 910 + 1
+    for algoritmo in (fuerza_bruta, hungaro):
+        assert resolver_asignacion(algoritmo, matriz, indices, 2, prohibitivo)[:2] == ([3, 1], 1240)
+
+    # Ambos aviones grandes caben individualmente, pero compiten por la misma puerta.
+    otro_grande = ["B", 0, {"C1": 3}, 3]
+    matriz, indices, prohibitivo = preparar_matriz_conexiones([salida, otro_grande], puertas)
+    for algoritmo in (fuerza_bruta, hungaro):
+        resultado = resolver_asignacion(algoritmo, matriz, indices, 2, prohibitivo)
+        assert resultado[:2] == (None, None) and resultado[3] == "No existe una asignación válida"
+
+    dos_llegadas = [salida, ["B", 0, {}, 3]]
+    for puertas_insuficientes in ([], [bloqueada, conexion], [libre_grande, bloqueada, conexion]):
+        matriz, indices, prohibitivo = preparar_matriz_conexiones(dos_llegadas, puertas_insuficientes)
+        for algoritmo in (greedy, fuerza_bruta, hungaro):
+            assert resolver_asignacion(algoritmo, matriz, indices, 2, prohibitivo) == (
+                None, None, None, "Puertas disponibles insuficientes"
+            )
+
+    sin_pasajeros = ["B", 0, {}, 1]
+    cero_conexiones = ["B", 0, {"C1": 0}, 1]
+    sin_vuelos_fijos = preparar_matriz_conexiones([salida, sin_pasajeros], [libre_grande, libre_pequena])
+    con_cero_conexiones = preparar_matriz_conexiones([salida, cero_conexiones], [libre_grande, libre_pequena, conexion])
+    assert sin_vuelos_fijos == con_cero_conexiones == ([[910, 1821], [0, 0]], [0, 1], 1821)
+    assert preparar_matriz_conexiones([sin_pasajeros], [libre_pequena]) == ([[0]], [0], 1)
+    matriz, indices, prohibitivo = sin_vuelos_fijos
+    for algoritmo in (fuerza_bruta, hungaro):
+        assert resolver_asignacion(algoritmo, matriz, indices, 2, prohibitivo)[:2] == ([0, 1], 910)
+
+
+def comprobar_validacion_conexiones():
+    libre = ["G1", 0, "norte", 3, "libre", None]
+    bloqueada = ["G2", 100, "sur", 3, "bloqueada", None]
+    conexion = ["G3", 50, "norte", 3, "conexion", "C1"]
+    puertas = [libre, bloqueada, conexion]
+    avion = ["A", 5, {"C1": 2}, 2]
+    invalidos = [
+        ([avion, avion], puertas, "identificadores de vuelos"),
+        ([["C1", 5, {}, 2]], puertas, "identificadores de vuelos"),
+        ([avion], puertas + [["G4", 60, "sur", 3, "conexion", "C1"]], "identificadores de vuelos"),
+        ([avion], puertas + [libre], "identificadores de puertas"),
+        ([avion], [libre, bloqueada], "vuelo de conexión 'C1'"),
+        ([["A", 5, {"X": 0}, 2]], puertas, "vuelo de conexión 'X'"),
+        ([avion], [libre, ["G3", 50, "norte", 3, "bloqueada", "C1"]], "vuelo fijo"),
+        ([avion], [libre, ["G3", 50, "norte", 3, "ocupada", None]], "estado"),
+        ([avion], [libre, ["G3", -1, "norte", 3, "conexion", "C1"]], "posiciones longitudinales"),
+        ([["A", 5, 2, 2]], puertas, "diccionario"),
+        ([["A", 5, {}, 4]], puertas, "tamaños"),
+    ]
+    for cantidad in (-1, 1.5, True, "2"):
+        invalidos.append(([["A", cantidad, {}, 2]], puertas, "cantidades de pasajeros"))
+        invalidos.append(([["A", 5, {"C1": cantidad}, 2]], puertas, "cantidades de pasajeros"))
+
+    for aviones, puertas_caso, mensaje in invalidos:
+        try:
+            preparar_matriz_conexiones(aviones, puertas_caso)
+        except ValueError as error:
+            assert mensaje in str(error)
+        else:
+            assert False, f"Se aceptó un escenario inválido: {aviones}, {puertas_caso}"
+
+
 def ejecutar_pruebas():
     resultados = [comprobar_escenario(aviones, puertas) for _, aviones, puertas in escenarios]
     assert resultados[0][0][:2] == ([0, 1, 2], 71000)
@@ -318,6 +425,11 @@ def ejecutar_pruebas():
     print("Pruebas superadas: 130 escenarios con referencia directa y 128 matrices cuadradas.")
     print("También se verificaron la traza del húngaro, los empates, las brechas y el límite de fuerza bruta.")
     print("Validación de datos y reproducibilidad experimental comprobadas.")
+
+    comprobar_ejemplo_conexiones()
+    comprobar_asignaciones_conexiones()
+    comprobar_validacion_conexiones()
+    print("Conexiones entre puertas verificadas. Greedy: 28 500. Fuerza bruta y húngaro: 27 500 pasajero-metros.")
 
 
 if __name__ == "__main__":

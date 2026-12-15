@@ -107,6 +107,118 @@ def preparar_matriz(aviones, puertas):
     return matriz, indices_puertas, prohibitivo
 
 
+DISTANCIA_AL_PASILLO = 30
+
+
+def distancia_a_salida(puerta):
+    """Devuelve los metros desde la puerta hasta la salida en la posición cero."""
+    return DISTANCIA_AL_PASILLO + puerta[1]
+
+
+def distancia_entre_puertas(puerta_origen, puerta_destino):
+    """Devuelve los metros entre puertas a través del pasillo central."""
+    if puerta_origen[0] == puerta_destino[0]:
+        return 0
+    return 2 * DISTANCIA_AL_PASILLO + abs(puerta_origen[1] - puerta_destino[1])
+
+
+def _validar_y_obtener_destinos_conexion(aviones, puertas):
+    """Valida los registros y devuelve un diccionario de vuelo de conexión a puerta."""
+    identificadores_puertas = set()
+    identificadores_vuelos = set()
+    destinos = {}
+
+    for puerta in puertas:
+        if not isinstance(puerta, (list, tuple)) or len(puerta) != 6:
+            raise ValueError("Cada puerta debe tener seis campos.")
+        identificador, posicion, lado, tamano, estado, vuelo = puerta
+        if not isinstance(identificador, str) or not identificador.strip() or identificador in identificadores_puertas:
+            raise ValueError("Los identificadores de puertas deben ser únicos y no pueden estar vacíos.")
+        identificadores_puertas.add(identificador)
+        if type(posicion) is not int or posicion < 0:
+            raise ValueError("Las posiciones longitudinales deben ser enteros no negativos.")
+        if lado not in ("norte", "sur"):
+            raise ValueError("El lado de la puerta debe ser norte o sur.")
+        if type(tamano) is not int or tamano not in (1, 2, 3):
+            raise ValueError("Los tamaños deben ser 1, 2 o 3.")
+        if estado not in ("libre", "bloqueada", "conexion"):
+            raise ValueError("El estado de la puerta debe ser libre, bloqueada o conexion.")
+        if estado == "conexion":
+            if not isinstance(vuelo, str) or not vuelo.strip() or vuelo in identificadores_vuelos:
+                raise ValueError("Los identificadores de vuelos deben ser únicos y no pueden estar vacíos.")
+            identificadores_vuelos.add(vuelo)
+            destinos[vuelo] = puerta
+        elif vuelo is not None:
+            raise ValueError("Solo una puerta de conexión puede tener un vuelo fijo.")
+
+    for avion in aviones:
+        if not isinstance(avion, (list, tuple)) or len(avion) != 4:
+            raise ValueError("Cada avión debe tener cuatro campos.")
+        identificador, pasajeros_salida, conexiones, tamano = avion
+        if not isinstance(identificador, str) or not identificador.strip() or identificador in identificadores_vuelos:
+            raise ValueError("Los identificadores de vuelos deben ser únicos y no pueden estar vacíos.")
+        identificadores_vuelos.add(identificador)
+        if type(tamano) is not int or tamano not in (1, 2, 3):
+            raise ValueError("Los tamaños deben ser 1, 2 o 3.")
+        if not isinstance(conexiones, dict):
+            raise ValueError("Las conexiones deben indicarse como un diccionario por vuelo.")
+        for cantidad in (pasajeros_salida, *conexiones.values()):
+            if type(cantidad) is not int or cantidad < 0:
+                raise ValueError("Las cantidades de pasajeros deben ser enteros no negativos.")
+        for vuelo in conexiones:
+            if vuelo not in destinos:
+                raise ValueError(f"El vuelo de conexión {vuelo!r} no tiene una puerta de conexión.")
+
+    return destinos
+
+
+def calcular_coste_conexiones(avion, puerta, destinos_conexion):
+    """Calcula el coste en pasajero-metros para registros validados.
+
+    destinos_conexion relaciona cada identificador de vuelo fijo con su puerta.
+    """
+    coste = avion[1] * distancia_a_salida(puerta)
+    for vuelo, cantidad in avion[2].items():
+        coste += cantidad * distancia_entre_puertas(puerta, destinos_conexion[vuelo])
+    return coste
+
+
+def preparar_matriz_conexiones(aviones, puertas):
+    """Devuelve matriz, índices originales y penalización para resolver_asignacion.
+
+    Las puertas libres y bloqueadas tienen None en el campo de vuelo fijo.
+    Los datos inválidos generan ValueError. Si faltan puertas libres, la matriz
+    es rectangular y resolver_asignacion informa de que son insuficientes.
+    """
+    destinos_conexion = _validar_y_obtener_destinos_conexion(aviones, puertas)
+    indices_puertas = [i for i, puerta in enumerate(puertas) if puerta[4] == "libre"]
+    n = len(indices_puertas)
+    matriz = []
+    coste_maximo_valido = 0
+
+    for avion in aviones:
+        fila = []
+        for indice in indices_puertas:
+            puerta = puertas[indice]
+            if avion[3] <= puerta[3]:
+                coste = calcular_coste_conexiones(avion, puerta, destinos_conexion)
+                coste_maximo_valido = max(coste_maximo_valido, coste)
+                fila.append(coste)
+            else:
+                fila.append(None)
+        matriz.append(fila)
+
+    prohibitivo = n * coste_maximo_valido + 1
+    for fila in matriz:
+        for columna in range(n):
+            if fila[columna] is None:
+                fila[columna] = prohibitivo
+    for _ in range(n - len(aviones)):
+        matriz.append([0] * n)
+
+    return matriz, indices_puertas, prohibitivo
+
+
 def generar_datos(numero_aviones, numero_puertas, generador, con_restricciones=False):
     aviones = []
     puertas = []
