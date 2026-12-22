@@ -253,17 +253,19 @@ def mostrar_matriz(matriz, filas, columnas, prohibitivo=None, asignacion=None, c
 
 def escenario_personalizado():
     a, b, c = st.columns(3)
-    cantidad = a.number_input("Aviones de llegada", 1, MAX_AVIONES, 12, key="aviones")
-    total = b.number_input("Puertas totales", 1, MAX_PUERTAS, 16, key="puertas")
-    semilla = c.number_input("Semilla", 0, 2**32 - 1, 2026, key="semilla")
+    cantidad = a.number_input("Aviones de llegada", 1, MAX_AVIONES, 12, key="aviones", required=True, persist_state="session")
+    total = b.number_input("Puertas totales", 1, MAX_PUERTAS, 16, key="puertas", required=True, persist_state="session")
+    semilla = c.number_input("Semilla", 0, 2**32 - 1, 2026, key="semilla", required=True, persist_state="session")
     a, b, c = st.columns(3)
-    if estado.get("conexiones", 0) > total:
-        estado.conexiones = total
-    conexiones = a.number_input("Vuelos de conexión", 0, total, min(2, total), key="conexiones")
-    if estado.get("bloqueadas", 0) > total-conexiones:
-        estado.bloqueadas = total-conexiones
-    bloqueadas = b.number_input("Puertas bloqueadas", 0, total-conexiones, min(1, total-conexiones), key="bloqueadas")
-    restricciones = c.toggle("Tamaños diferentes", True, key="restricciones")
+    # Conservamos los controles al cambiar de apartado; limitamos reservas al total.
+    if "conexiones" not in estado or estado.conexiones > total:
+        estado.conexiones = min(estado.get("conexiones", 2), total)
+    conexiones = a.number_input("Vuelos de conexión", 0, total, key="conexiones", required=True, persist_state="session")
+    max_bloqueadas = total - conexiones
+    if "bloqueadas" not in estado or estado.bloqueadas > max_bloqueadas:
+        estado.bloqueadas = min(estado.get("bloqueadas", 1), max_bloqueadas)
+    bloqueadas = b.number_input("Puertas bloqueadas", 0, max_bloqueadas, key="bloqueadas", required=True, persist_state="session")
+    restricciones = c.toggle("Tamaños diferentes", True, key="restricciones", persist_state="session")
     parametros = cantidad, total, conexiones, bloqueadas, semilla, restricciones
     if parametros != estado.get("parametros"):
         estado.parametros = parametros
@@ -283,7 +285,7 @@ def entero_de_tabla(valor):
 
 def editar_datos(nombre, aviones, puertas):
     with st.expander("Editar pasajeros, tamaños y disponibilidad"):
-        st.caption("Las puertas de conexión son fijas. Puedes bloquear o liberar las demás puertas.")
+        st.caption("Las puertas de conexión son fijas. Puedes bloquear o liberar las demás. Los cambios solo se incorporan al pulsar Aplicar cambios.")
         vuelos = list(destinos_conexion(aviones, puertas))
         editables = [i for i, puerta in enumerate(puertas) if puerta[4] != "conexion"]
         pasajeros = st.column_config.NumberColumn(min_value=0, max_value=1000, step=1, required=True)
@@ -573,11 +575,11 @@ def explicar_hungaro():
         "Matriz original": "Elige una celda por fila y columna para minimizar la suma de costes.",
         "Reducción de filas": "Resta el mínimo de cada fila a todas sus celdas.",
         "Reducción de columnas": "Resta el mínimo de cada columna. Cada asignación completa pierde la misma cantidad.",
-        "Emparejamiento de ceros": "Un camino aumentante cambia parejas para añadir un cero independiente.",
-        "Cobertura mínima": "Cubre las filas no alcanzadas y las columnas alcanzadas en la búsqueda.",
+        "Emparejamiento de ceros": "Se buscan ceros que no compartan fila ni columna. Un camino aumentante reordena parejas para aumentar su número en uno.",
+        "Cobertura mínima": "Cubre todos los ceros con el menor número de líneas. El programa marca las filas no alcanzadas y las columnas alcanzadas desde las filas sin pareja. Si hay menos de n líneas, falta al menos un cero independiente.",
         "Menor valor descubierto": "Busca el menor valor entre las celdas que quedan fuera de las líneas.",
-        "Ajuste de la matriz": "Resta el mínimo en las celdas descubiertas y súmalo en los cruces de dos líneas.",
-        "Asignación final": "Un cero independiente por fila y columna completa la asignación óptima.",
+        "Ajuste de la matriz": "Resta el mínimo a las celdas descubiertas y súmalo en los cruces de dos líneas. Las cubiertas una sola vez no cambian. Es equivalente a restar por filas y sumar por columnas, por lo que todas las asignaciones completas cambian por igual.",
+        "Asignación final": "Un cero independiente por fila y columna completa la asignación óptima. La matriz reducida es no negativa, así que ninguna asignación puede mejorar el coste reducido cero.",
         "Coste sobre la matriz original": "Se suman los costes originales de las parejas elegidas.",
     }
     st.caption(f"Paso {i+1} de {len(pasos)}")
@@ -652,6 +654,7 @@ def eficiencia():
 | Greedy | O(n²) | O(n) |
 | Método húngaro | O(n⁴) | O(n²) |
 """)
+    st.caption("El método húngaro eficiente estudiado en clase se puede implementar en O(n³). Aquí conservamos una versión didáctica de reducciones y coberturas: O(n⁴) es la cota de esta implementación, sin traza.")
     n = len(preparar_matriz_conexiones(*escenarios_web_conexiones()["Hora punta"])[0])
     st.caption(f"Fuerza bruta evalúa n! permutaciones. Con las {n} filas de Hora punta serían "
                f"{cifra(factorial(n))}. Por eso se omite si n supera {LIMITE_FUERZA_BRUTA}.")

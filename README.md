@@ -12,7 +12,15 @@ py -3.12 -m venv ..\AeroMatch-venv
 ..\AeroMatch-venv\Scripts\python.exe -B -m streamlit run app.py
 ```
 
-En Linux/macOS utiliza `python3.12 -m venv ../AeroMatch-venv` y `../AeroMatch-venv/bin/python`. Abre la dirección que indica Streamlit, normalmente http://localhost:8501.
+En Linux/macOS, desde la misma carpeta:
+
+```bash
+python3.12 -m venv ../AeroMatch-venv
+../AeroMatch-venv/bin/python -m pip install streamlit==1.68.0 pandas==3.1.2 altair==6.4.0
+../AeroMatch-venv/bin/python -B -m streamlit run app.py
+```
+
+Abre la dirección que indica Streamlit, normalmente http://localhost:8501.
 
 Los programas de terminal no requieren dependencias externas:
 
@@ -26,7 +34,7 @@ python comparacion.py
 
 Los vuelos de conexión ya están estacionados en puertas fijas. Cada avión de llegada puede transportar pasajeros que salen del aeropuerto y otros que deben tomar uno o varios vuelos de conexión. Cada puerta libre recibe como máximo un avión compatible con su tamaño (1, 2 o 3). Las puertas bloqueadas y las de conexión quedan fuera de la asignación.
 
-En el plano esquemático, el pasillo tiene la salida en la posición 0 y cada puerta está a 30 m del pasillo. Si una puerta está en posición x, la distancia a la salida es 30+x. Entre puertas distintas en posiciones x e y, la distancia por el pasillo es 60+|x-y|. Los datos no corresponden a un aeropuerto real.
+En el plano esquemático, el pasillo tiene la salida en la posición 0 y cada puerta está a 30 m del pasillo. Si una puerta está en posición x, la distancia a la salida es 30+x. Entre puertas distintas en posiciones x e y, la distancia por el pasillo es 60+|x-y|. Los datos no corresponden a un aeropuerto real. Los tamaños solo expresan compatibilidad con la puerta; no modelan aforo ni capacidad de la aeronave.
 
 Para asignar el avión i a la puerta j se calcula el coste en pasajero-metros:
 
@@ -41,11 +49,30 @@ Los dos tipos de pasajeros tienen el mismo peso. Se busca minimizar la suma de c
 
 | Algoritmo | Idea | Tiempo (peor caso) | Espacio auxiliar sin traza |
 |---|---|---|---|
-| Greedy | Elige la puerta libre más barata para cada avión en orden. | O(n²) | O(n) |
+| Greedy | Elige la puerta libre más barata para cada avión por orden de la lista. | O(n²) | O(n) |
 | Fuerza bruta | Enumera permutaciones y busca el coste mínimo. | O(n · n!) | O(n) |
 | Método húngaro | Reduce filas y columnas, empareja ceros y ajusta la matriz a partir de una cobertura mínima. | O(n⁴) | O(n²) |
 
-n es el número de puertas libres (orden de la matriz cuando existen suficientes puertas). La implementación concreta del método húngaro puede realizar O(n) búsquedas y ajustes de O(n²) entre aumentos y hasta n aumentos. Se conserva la implementación utilizada en la exposición. Para construir la matriz, con a llegadas, n puertas libres y hasta r vuelos de conexión por llegada, se calculan a·n costes, cada uno en O(r+1), más el relleno de filas ficticias. La matriz cuadrada ocupa O(n²).
+n es el número de puertas libres (orden de la matriz cuando existen suficientes puertas). La implementación concreta del método húngaro puede realizar O(n) búsquedas y ajustes de O(n²) entre aumentos y hasta n aumentos. La versión eficiente estudiada en clase puede llegar a O(n³); se conserva aquí la implementación didáctica utilizada en la exposición, que permite seguir las reducciones y coberturas. Para construir la matriz, con a llegadas, n puertas libres y hasta r vuelos de conexión por llegada, se calculan a·n costes, cada uno en O(r+1), más el relleno de filas ficticias. La matriz cuadrada ocupa O(n²).
+
+### Del ejercicio de clase al programa
+
+Consideramos una asignación de tres filas a tres columnas, como en la sesión de optimización. Una de las matrices de práctica ya comprobadas en `pruebas.py` es:
+
+```text
+Original          Reducida          Ajustada
+7  7  2           3  5  0           0  2  0
+8  7  1           5  6  0           2  3  0
+4  2  4           0  0  2           0  0  5
+```
+
+Greedy elige (1,3), (2,2), (3,1), con coste 13. Al restar los mínimos de fila (2, 1, 2) y columna (2, 0, 0), aparecen ceros que se cubren con dos líneas (fila 3 y columna 3). Restamos el menor valor descubierto, 3, fuera de las líneas y lo sumamos en su intersección. Ahora hay tres ceros independientes: (1,1), (2,3), (3,2). El coste se calcula en la matriz original: 7+1+2=10, igual al de fuerza bruta. Las operaciones de fila y columna no cambian qué asignación minimiza el coste, porque cada solución toma una casilla de cada fila y de cada columna.
+
+El mismo procedimiento se aplica a la matriz de aviones y puertas; los algoritmos solo reciben costes. Esta separación conecta la optimización con el análisis teórico y empírico de eficiencia de la asignatura. Puede comprobarse sin instalar la web:
+
+```powershell
+python -c "from algoritmos import greedy,fuerza_bruta,hungaro; m=[[7,7,2],[8,7,1],[4,2,4]]; print(greedy(m), fuerza_bruta(m), hungaro(m))"
+```
 
 ## Resultados reproducibles
 
