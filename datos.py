@@ -127,6 +127,7 @@ def _validar_y_obtener_destinos_conexion(aviones, puertas):
     identificadores_puertas = set()
     identificadores_vuelos = set()
     destinos = {}
+    posiciones = set()
 
     for puerta in puertas:
         if not isinstance(puerta, (list, tuple)) or len(puerta) != 6:
@@ -139,6 +140,9 @@ def _validar_y_obtener_destinos_conexion(aviones, puertas):
             raise ValueError("Las posiciones longitudinales deben ser enteros no negativos.")
         if lado not in ("norte", "sur"):
             raise ValueError("El lado de la puerta debe ser norte o sur.")
+        if (posicion, lado) in posiciones:
+            raise ValueError("No puede haber dos puertas superpuestas.")
+        posiciones.add((posicion, lado))
         if type(tamano) is not int or tamano not in (1, 2, 3):
             raise ValueError("Los tamaños deben ser 1, 2 o 3.")
         if estado not in ("libre", "bloqueada", "conexion"):
@@ -274,3 +278,108 @@ def validar_manual(aviones, puertas, elecciones):
                 validas[i] = j
                 acumulado += costes[i][j]
     return validas, acumulado, errores
+
+
+def total_conexiones(avion):
+    return sum(avion[2].values())
+
+
+def total_pasajeros(avion):
+    return avion[1] + total_conexiones(avion)
+
+
+def destinos_conexion(aviones, puertas):
+    return _validar_y_obtener_destinos_conexion(aviones, puertas)
+
+
+def es_compatible_conexiones(avion, puerta):
+    return puerta[4] == "libre" and avion[3] <= puerta[3]
+
+
+def matriz_rectangular_conexiones(aviones, puertas):
+    destinos = destinos_conexion(aviones, puertas)
+    disponibles = [p for p in puertas if p[4] == "libre"]
+    return [[calcular_coste_conexiones(a, p, destinos) if es_compatible_conexiones(a, p) else None
+             for p in disponibles] for a in aviones]
+
+
+def validar_manual_conexiones(aviones, puertas, elecciones):
+    destinos = destinos_conexion(aviones, puertas)
+    validas = [None] * len(aviones)
+    errores = []
+    coste = 0
+    if len(elecciones) != len(aviones):
+        return validas, coste, ["Se necesita una elección por avión."]
+    for i, j in enumerate(elecciones):
+        avion = aviones[i]
+        if type(j) is not int or not 0 <= j < len(puertas):
+            errores.append(f"{avion[0]}: falta una puerta válida.")
+        elif elecciones.count(j) > 1:
+            errores.append(f"{avion[0]}: puerta repetida.")
+        elif not es_compatible_conexiones(avion, puertas[j]):
+            errores.append(f"{avion[0]}: puerta no disponible o de tamaño incompatible.")
+        else:
+            validas[i] = j
+            coste += calcular_coste_conexiones(avion, puertas[j], destinos)
+    return validas, coste, errores
+
+
+def generar_datos_conexiones(numero_aviones, numero_puertas, numero_conexiones,
+                             numero_bloqueadas, generador, con_restricciones=False):
+    cantidades = (numero_aviones, numero_puertas, numero_conexiones, numero_bloqueadas)
+    if any(type(n) is not int or n < 0 for n in cantidades):
+        raise ValueError("Las cantidades deben ser enteros no negativos.")
+    if numero_conexiones + numero_bloqueadas > numero_puertas:
+        raise ValueError("Hay más puertas reservadas que puertas totales.")
+    if not isinstance(generador, Random) or type(con_restricciones) is not bool:
+        raise ValueError("Indica un generador Random y una opción de restricciones válida.")
+    estados = ["conexion"] * numero_conexiones + ["bloqueada"] * numero_bloqueadas
+    estados += ["libre"] * (numero_puertas - len(estados))
+    generador.shuffle(estados)
+    puertas = []
+    vuelos = []
+    for i, estado in enumerate(estados):
+        vuelo = None
+        if estado == "conexion":
+            vuelo = f"C{len(vuelos) + 1}"
+            vuelos.append(vuelo)
+        puertas.append([f"G{i + 1}", (i // 2) * 50,
+                        "norte" if i % 2 == 0 else "sur",
+                        generador.randint(1, 3) if con_restricciones else 3,
+                        estado, vuelo])
+    aviones = []
+    for i in range(numero_aviones):
+        salida = generador.randint(30, 250)
+        conexiones = {}
+        # Cada pasajero de conexión se contabiliza una sola vez.
+        for _ in range(generador.randint(0, 120) if vuelos else 0):
+            vuelo = generador.choice(vuelos)
+            conexiones[vuelo] = conexiones.get(vuelo, 0) + 1
+        tamano = generador.randint(1, 3) if con_restricciones else 1
+        aviones.append([f"A{i + 1}", salida, conexiones, tamano])
+    return aviones, puertas
+
+
+def ejemplo_conexiones():
+    return ([["A", 100, {"C1": 50}, 2], ["B", 0, {"C1": 20, "C2": 80}, 2]],
+            [["G1", 0, "norte", 3, "libre", None],
+             ["G2", 100, "sur", 3, "libre", None],
+             ["G3", 150, "norte", 3, "conexion", "C1"],
+             ["G4", 0, "sur", 3, "conexion", "C2"]])
+
+
+def escenarios_web_conexiones():
+    # Elegimos tamaños factibles, no una brecha concreta entre métodos.
+    escenarios_nuevos = {"Ejemplo matemático": ejemplo_conexiones()}
+    for nombre, a, p, c, b, semilla in [
+        ("Hora punta", 16, 20, 3, 1, 2042),
+        ("Comparación completa", 7, 10, 2, 0, 2036),
+    ]:
+        aviones, puertas = generar_datos_conexiones(a, p, c, b, Random(semilla), True)
+        libres = sorted((puerta for puerta in puertas if puerta[4] == "libre"),
+                        key=lambda puerta: puerta[3])
+        # Una pareja de tamaños compatible por avión certifica la viabilidad.
+        for avion, puerta in zip(sorted(aviones, key=lambda a: a[3]), libres):
+            puerta[3] = max(puerta[3], avion[3])
+        escenarios_nuevos[nombre] = aviones, puertas
+    return escenarios_nuevos

@@ -353,6 +353,73 @@ def comprobar_validacion_conexiones():
             assert False, f"Se aceptó un escenario inválido: {aviones}, {puertas_caso}"
 
 
+def comprobar_generacion_conexiones():
+    from datos import (generar_datos_conexiones, escenarios_web_conexiones,
+                       total_pasajeros, total_conexiones, validar_manual_conexiones,
+                       matriz_rectangular_conexiones, ejemplo_conexiones)
+    from itertools import permutations
+
+    assert generar_datos_conexiones(3, 5, 1, 1, Random(42), True) == generar_datos_conexiones(3, 5, 1, 1, Random(42), True)
+    a, p = ejemplo_conexiones()
+    assert matriz_rectangular_conexiones(a, p) == [[13500, 18500], [9000, 15000]]
+    assert validar_manual_conexiones(a, p, [1, 0]) == ([1, 0], 27500, [])
+    assert validar_manual_conexiones(a, p, [0, 0])[1] == 0
+    assert validar_manual_conexiones(a, p, [2, 0])[0] == [None, 0]
+    # En lados opuestos se permite la misma posición; en el mismo lado no.
+    preparar_matriz_conexiones(a, p)
+    try:
+        preparar_matriz_conexiones(a, p + [["G5", 0, "norte", 3, "libre", None]])
+    except ValueError:
+        pass
+    else:
+        assert False, "Se aceptó una puerta superpuesta."
+    for cantidades in [(-1, 4, 0, 0), (1, 2, 2, 1), (True, 3, 0, 0)]:
+        try:
+            generar_datos_conexiones(*cantidades, Random(0))
+        except ValueError:
+            pass
+        else:
+            assert False, "Se aceptaron cantidades inválidas."
+    generador = Random(540)
+    for _ in range(120):
+        n = generador.randint(1, 5)
+        m = generador.randint(0, 6)
+        c = generador.randint(0, m)
+        b = generador.randint(0, m - c)
+        aviones, puertas = generar_datos_conexiones(n, m, c, b, generador, True)
+        assert sum(p[4] == "conexion" for p in puertas) == c
+        assert sum(p[4] == "bloqueada" for p in puertas) == b
+        assert len({(p[1], p[2]) for p in puertas}) == m
+        destinos = {p[5]: p for p in puertas if p[4] == "conexion"}
+        libres = [i for i, p in enumerate(puertas) if p[4] == "libre"]
+        for a in aviones:
+            assert set(a[2]) <= set(destinos)
+            assert 30 <= a[1] <= 250 and 0 <= total_conexiones(a) <= 120
+            assert total_pasajeros(a) == a[1] + sum(a[2].values())
+            if not c:
+                assert a[2] == {}
+        # Referencia independiente de la función de coste del programa.
+        def coste_directo(avion, puerta):
+            return avion[1] * (30 + puerta[1]) + sum(
+                q * (60 + abs(puerta[1] - destinos[v][1])) for v, q in avion[2].items()
+            )
+        costes = []
+        for asignacion in permutations(libres, n):
+            if all(a[3] <= puertas[j][3] for a, j in zip(aviones, asignacion)):
+                costes.append(sum(coste_directo(a, puertas[j]) for a, j in zip(aviones, asignacion)))
+        matriz, indices, M = preparar_matriz_conexiones(aviones, puertas)
+        assert indices == libres
+        for algoritmo in (fuerza_bruta, hungaro):
+            asignacion, coste, _, _ = resolver_asignacion(algoritmo, matriz, indices, n, M)
+            assert coste == min(costes, default=None)
+            if coste is not None:
+                assert validar_manual_conexiones(aviones, puertas, asignacion) == (asignacion, coste, [])
+    for a, p in escenarios_web_conexiones().values():
+        matriz, indices, M = preparar_matriz_conexiones(a, p)
+        assert resolver_asignacion(hungaro, matriz, indices, len(a), M)[1] is not None
+    print("120 escenarios de conexiones verificados frente a permutaciones independientes.")
+
+
 def ejecutar_pruebas():
     resultados = [comprobar_escenario(aviones, puertas) for _, aviones, puertas in escenarios]
     assert resultados[0][0][:2] == ([0, 1, 2], 71000)
@@ -426,6 +493,7 @@ def ejecutar_pruebas():
     print("También se verificaron la traza del húngaro, los empates, las brechas y el límite de fuerza bruta.")
     print("Validación de datos y reproducibilidad experimental comprobadas.")
 
+    comprobar_generacion_conexiones()
     comprobar_ejemplo_conexiones()
     comprobar_asignaciones_conexiones()
     comprobar_validacion_conexiones()
