@@ -147,11 +147,12 @@ def validar_manual_conexiones(aviones, puertas, elecciones):
     coste = 0
     if len(elecciones) != len(aviones):
         return validas, coste, ["Se necesita una elección por avión."]
+    puertas_elegidas = [j for j in elecciones if type(j) is int]
     for i, j in enumerate(elecciones):
         avion = aviones[i]
         if type(j) is not int or not 0 <= j < len(puertas):
             errores.append(f"{avion[0]}: falta una puerta válida.")
-        elif elecciones.count(j) > 1:
+        elif puertas_elegidas.count(j) > 1:
             errores.append(f"{avion[0]}: puerta repetida.")
         elif not es_compatible_conexiones(avion, puertas[j]):
             errores.append(f"{avion[0]}: puerta no disponible o de tamaño incompatible.")

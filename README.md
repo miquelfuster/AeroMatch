@@ -45,7 +45,7 @@ Los dos tipos de pasajeros tienen el mismo peso. Se busca minimizar la suma de c
 | Fuerza bruta | Enumera permutaciones y busca el coste mínimo. | O(n · n!) | O(n) |
 | Método húngaro | Reduce filas y columnas, empareja ceros y ajusta la matriz a partir de una cobertura mínima. | O(n⁴) | O(n²) |
 
-n es el número de puertas libres (orden de la matriz cuando existen suficientes puertas). La implementación concreta del método húngaro puede realizar O(n) búsquedas y ajustes de O(n²) entre aumentos y hasta n aumentos. Se conserva la implementación utilizada en la exposición.
+n es el número de puertas libres (orden de la matriz cuando existen suficientes puertas). La implementación concreta del método húngaro puede realizar O(n) búsquedas y ajustes de O(n²) entre aumentos y hasta n aumentos. Se conserva la implementación utilizada en la exposición. Para construir la matriz, con a llegadas, n puertas libres y hasta r vuelos de conexión por llegada, se calculan a·n costes, cada uno en O(r+1), más el relleno de filas ficticias. La matriz cuadrada ocupa O(n²).
 
 ## Resultados reproducibles
 
@@ -57,14 +57,14 @@ n es el número de puertas libres (orden de la matriz cuando existen suficientes
 
 Costes en pasajero-metros. En el ejemplo, Greedy asigna A a G1 y B a G2. Los métodos exactos intercambian ambas puertas y reducen el recorrido en 1 000 pasajero-metros (3,51 % respecto a Greedy).
 
-La fuerza bruta se omite si la matriz supera ocho filas, incluidas las ficticias. Greedy puede bloquearse aunque exista solución. La comparación experimental usa semillas 2026–2028, matrices sin incompatibilidades y dos vuelos fijos; mide la mediana de cinco ejecuciones independientes de cada algoritmo. Los tiempos dependen del equipo.
+La fuerza bruta se omite si la matriz supera ocho filas, incluidas las ficticias. Greedy puede bloquearse aunque exista solución. La comparación experimental usa semillas 2026–2028, matrices sin incompatibilidades y dos vuelos fijos; mide la mediana de cinco ejecuciones de cada algoritmo en terminal. La web emplea la semilla 2026 y tres repeticiones. Los tiempos dependen del equipo y excluyen la preparación de la matriz.
 
 ## Interfaz y límites
 
 - Simulador: plano con salida, llegadas, conexiones fijas y puertas bloqueadas; comparación de los tres métodos, matriz y detalle del cálculo por destino.
-- Escenario personalizado: número de llegadas, puertas, conexiones fijas, bloqueadas, semilla y tamaños. Se pueden editar pasajeros y tamaños y hacer asignaciones manuales en casos pequeños.
+- Escenario personalizado: número de llegadas, puertas, conexiones fijas, bloqueadas, semilla y tamaños. Se pueden editar pasajeros y tamaños, bloquear/liberar puertas sin vuelo fijo y hacer asignaciones manuales en casos pequeños.
 - Método húngaro: explicación paso a paso con matrices y ceros independientes.
-- Eficiencia: comparación de tiempos, costes y complejidad.
+- Eficiencia: comparación de tiempos, costes y complejidad, con descarga de los resultados en CSV.
 
 El proyecto no planifica horarios, retrasos ni despegues, ni tiene en cuenta a quienes llegan desde fuera del aeropuerto para embarcar. Los vuelos de conexión no se reasignan, pues eso cambiaría el tipo de problema matemático.
 

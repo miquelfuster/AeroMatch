@@ -3,7 +3,7 @@ from random import Random
 
 from algoritmos import LIMITE_FUERZA_BRUTA, algoritmos_disponibles, resolver_asignacion
 from datos import (generar_datos_conexiones, matriz_rectangular_conexiones,
-                   escenarios_web_conexiones, escenarios_limite, preparar_matriz_conexiones)
+                   escenarios_web_conexiones, preparar_matriz_conexiones)
 
 
 SEMILLAS = [2026, 2027, 2028]

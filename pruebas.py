@@ -526,6 +526,7 @@ def comprobar_generacion_conexiones():
     assert matriz_rectangular_conexiones(a, p) == [[13500, 18500], [9000, 15000]]
     assert validar_manual_conexiones(a, p, [1, 0]) == ([1, 0], 27500, [])
     assert validar_manual_conexiones(a, p, [0, 0])[1] == 0
+    assert validar_manual_conexiones(a, p, [True, 1])[:2] == ([None, 1], 15000)
     assert validar_manual_conexiones(a, p, [2, 0])[0] == [None, 0]
     # En lados opuestos se permite la misma posición; en el mismo lado no.
     preparar_matriz_conexiones(a, p)

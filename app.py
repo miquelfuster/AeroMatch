@@ -1,4 +1,5 @@
 from math import factorial
+from numbers import Real
 from random import Random
 from xml.sax.saxutils import escape
 
@@ -11,7 +12,7 @@ from comparacion import SEMILLAS, TAMANOS_EXPERIMENTO, calcular_brecha, porcenta
 from comparacion import resolver_varios, resultados_experimento, validar_optimo
 from datos import (escenarios_web_conexiones, es_compatible_conexiones, generar_datos_conexiones,
                    preparar_matriz_conexiones, validar_manual_conexiones, total_pasajeros,
-                   total_conexiones, destinos_conexion, distancia_a_salida)
+                   total_conexiones, destinos_conexion, distancia_a_salida, distancia_entre_puertas)
 
 
 GREEDY, BRUTA, HUNGARO = [nombre for nombre, _ in algoritmos_disponibles]
@@ -270,24 +271,41 @@ def escenario_personalizado():
     return generar_datos_conexiones(cantidad, total, conexiones, bloqueadas, Random(semilla), restricciones)
 
 
+def entero_de_tabla(valor):
+    # Pandas puede devolver enteros de NumPy o flotantes enteros.
+    if isinstance(valor, bool) or not isinstance(valor, Real):
+        raise ValueError("Introduce cantidades enteras.")
+    entero = int(valor)
+    if entero != valor:
+        raise ValueError("Introduce cantidades enteras, sin decimales.")
+    return entero
+
+
 def editar_datos(nombre, aviones, puertas):
-    with st.expander("Editar pasajeros y tamaños"):
-        st.caption("Las puertas de conexión son fijas. Para cambiar el número de conexiones o puertas, usa Personalizado.")
+    with st.expander("Editar pasajeros, tamaños y disponibilidad"):
+        st.caption("Las puertas de conexión son fijas. Puedes bloquear o liberar las demás puertas.")
         vuelos = list(destinos_conexion(aviones, puertas))
+        editables = [i for i, puerta in enumerate(puertas) if puerta[4] != "conexion"]
         pasajeros = st.column_config.NumberColumn(min_value=0, max_value=1000, step=1, required=True)
         tamano = st.column_config.SelectboxColumn(options=[1, 2, 3], required=True)
         with st.form(f"edicion_{estado.revision_escenario}", border=False):
             tabla_a = st.data_editor(
                 pd.DataFrame([[a[0], a[1], *[a[2].get(v, 0) for v in vuelos], a[3]] for a in aviones],
-                             columns=["Avión", "Salida", *vuelos, "Tamaño"]),
-                disabled=["Avión"], hide_index=True,
+                             columns=["Avión", "Salida", *vuelos, "Tamaño"]).astype({c: float for c in ["Salida", *vuelos]}),
+                disabled=["Avión"], hide_index=True, key=f"tabla_aviones_{estado.revision_escenario}",
                 column_config={"Salida": pasajeros, **{v: pasajeros for v in vuelos}, "Tamaño": tamano},
             )
-            tabla_p = st.data_editor(
-                pd.DataFrame(puertas, columns=["Puerta", "Posición (m)", "Lado", "Máximo", "Estado", "Vuelo fijo"]),
-                disabled=["Puerta", "Posición (m)", "Lado", "Estado", "Vuelo fijo"], hide_index=True,
-                column_config={"Máximo": tamano},
-            )
+            if editables:
+                tabla_p = st.data_editor(
+                    pd.DataFrame([[*puertas[i][:4], puertas[i][4] == "libre"] for i in editables],
+                                 columns=["Puerta", "Posición (m)", "Lado", "Máximo", "Disponible"]),
+                    disabled=["Puerta", "Posición (m)", "Lado"], hide_index=True, key=f"tabla_puertas_{estado.revision_escenario}",
+                    column_config={"Máximo": tamano, "Disponible": st.column_config.CheckboxColumn(required=True)},
+                )
+            if vuelos:
+                st.caption("Puertas de conexión (no se reasignan)")
+                st.dataframe(pd.DataFrame([[p[0], p[1], p[2], p[5]] for p in puertas if p[4] == "conexion"],
+                                          columns=["Puerta", "Posición (m)", "Lado", "Vuelo fijo"]), hide_index=True)
             aplicar = st.form_submit_button("Aplicar cambios")
             restaurar = st.form_submit_button("Restaurar datos originales", disabled=nombre not in estado.ediciones)
         if restaurar:
@@ -295,9 +313,19 @@ def editar_datos(nombre, aviones, puertas):
             st.rerun()
         if aplicar:
             try:
-                nuevos_aviones = [[f[0], int(f[1]), {v: int(f[k+2]) for k, v in enumerate(vuelos) if f[k+2]}, int(f[-1])]
-                                 for f in tabla_a.values.tolist()]
-                nuevas_puertas = [[*p[:3], int(f[3]), *p[4:]] for p, f in zip(puertas, tabla_p.values.tolist())]
+                nuevos_aviones = []
+                for f in tabla_a.values.tolist():
+                    conexiones = {}
+                    for k, vuelo in enumerate(vuelos):
+                        cantidad = entero_de_tabla(f[k+2])
+                        if cantidad:
+                            conexiones[vuelo] = cantidad
+                    nuevos_aviones.append([f[0], entero_de_tabla(f[1]), conexiones, entero_de_tabla(f[-1])])
+                nuevas_puertas = [p[:] for p in puertas]
+                if editables:
+                    for i, f in zip(editables, tabla_p.values.tolist()):
+                        nuevas_puertas[i][3] = entero_de_tabla(f[3])
+                        nuevas_puertas[i][4] = "libre" if f[4] else "bloqueada"
                 destinos_conexion(nuevos_aviones, nuevas_puertas)
             except (TypeError, ValueError, OverflowError) as error:
                 st.error(f"Datos no válidos: {error}")
@@ -506,7 +534,6 @@ def simulacion():
     if asignacion:
         with st.expander("¿Cómo se calcula el coste de cada avión?"):
             destinos = destinos_conexion(aviones, puertas)
-            from datos import distancia_entre_puertas
             filas_coste = []
             for avion, j in zip(aviones, asignacion):
                 puerta = puertas[j]
@@ -615,6 +642,8 @@ def eficiencia():
         st.caption("El cronómetro mide los algoritmos sin traza. La gráfica solo incluye tiempos de ejecuciones reales.")
         st.subheader("Costes y brechas")
         mostrar_resultados(filas, altura=352)
+        st.download_button("Descargar resultados CSV", pd.DataFrame(filas).to_csv(index=False),
+                           file_name="aeromatch_eficiencia.csv", mime="text/csv")
     st.subheader("Complejidad teórica")
     st.markdown("""
 | Algoritmo | Tiempo en el peor caso | Espacio auxiliar sin traza |
