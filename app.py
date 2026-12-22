@@ -9,14 +9,16 @@ import streamlit as st
 from algoritmos import LIMITE_FUERZA_BRUTA, algoritmos_disponibles, hungaro, resolver_asignacion
 from comparacion import SEMILLAS, TAMANOS_EXPERIMENTO, calcular_brecha, porcentaje
 from comparacion import resolver_varios, resultados_experimento, validar_optimo
-from datos import escenarios, escenarios_web, es_compatible, generar_datos
-from datos import preparar_matriz, validar_datos, validar_manual
+from datos import (escenarios_web_conexiones, es_compatible_conexiones, generar_datos_conexiones,
+                   preparar_matriz_conexiones, validar_manual_conexiones, total_pasajeros,
+                   total_conexiones, destinos_conexion, distancia_a_salida)
 
 
 GREEDY, BRUTA, HUNGARO = [nombre for nombre, _ in algoritmos_disponibles]
 PERSONALIZADO = "Personalizado"
 MAX_AVIONES, MAX_PUERTAS = 20, 24
 AZUL, VERDE, AMBAR, ROJO = "#7BCBFF", "#6AE0AA", "#F5C96B", "#FF91A0"
+VIOLETA = "#C7A7FF"
 COLORES = {GREEDY: AMBAR, BRUTA: AZUL, HUNGARO: VERDE}
 TAMANOS = ["Pequeño", "Mediano", "Grande"]
 estado = st.session_state
@@ -74,7 +76,7 @@ ESTILOS = """
 def generar_plano(aviones, puertas, asignacion=None, estado="pendiente", anterior=None):
     """Índices de puertas originales, no columnas de la matriz penalizada.
     El estado puede ser pendiente, valida o fallo. La solución anterior es opcional.
-    Las posiciones son esquemáticas, no distancias del modelo matemático.
+    El orden y la separación longitudinal de las puertas son los del modelo.
     """
     if estado not in ("pendiente", "valida", "fallo"):
         raise ValueError("Estado del plano desconocido")
@@ -84,7 +86,7 @@ def generar_plano(aviones, puertas, asignacion=None, estado="pendiente", anterio
         if (estado != "valida" or len(asignacion) != len(aviones)
                 or len(set(asignacion)) != len(asignacion)
                 or any(type(j) is not int or not 0 <= j < len(puertas)
-                       or not es_compatible(aviones[i], puertas[j])
+                       or not es_compatible_conexiones(aviones[i], puertas[j])
                        for i, j in enumerate(asignacion))):
             raise ValueError("No se puede dibujar una asignación inválida")
     elif estado == "valida":
@@ -92,15 +94,18 @@ def generar_plano(aviones, puertas, asignacion=None, estado="pendiente", anterio
     ocupantes = {j: i for i, j in enumerate(asignacion or [])}
     comparar = asignacion is not None and anterior is not None and len(anterior) == len(aviones)
     cambios = {i for i, j in enumerate(asignacion or []) if comparar and anterior[i] != j}
-    por_lado = (len(puertas) + 1) // 2
-    ancho = max(880, 128 * por_lado + 64)
+    posiciones = sorted({0, *(p[1] for p in puertas)})
+    diferencias = [b-a for a, b in zip(posiciones, posiciones[1:])]
+    # Escala visual proporcional, con un mínimo de espacio entre puestos.
+    escala = 128 / min(diferencias, default=50)
+    ancho = max(880, int(escala * max(posiciones)) + 230)
     centro = 284
     base = 530
     columnas = min(10, (ancho-48)//105, len(aviones))
     filas_espera = (len(aviones) + columnas - 1) // columnas if columnas and asignacion is None else 0
     alto = base + (30 + filas_espera * 57 if filas_espera else 0)
     svg = [f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-      viewBox="0 0 {ancho} {alto}" font-family="Arial,sans-serif" text-anchor="middle" fill="#e9f4ff">
+      viewBox="0 0 {ancho} {alto}" font-family="Arial,sans-serif" text-anchor="middle" fill="#e9f4ff" color="#e9f4ff">
       <title>Plano esquemático de AeroMatch</title>
       <defs>
         <pattern id="pavimento" width="34" height="34" patternUnits="userSpaceOnUse">
@@ -114,7 +119,7 @@ def generar_plano(aviones, puertas, asignacion=None, estado="pendiente", anterio
         </pattern>
         <linearGradient id="terminal" x2="0" y2="1"><stop stop-color="#345870"/><stop offset="1" stop-color="#203c54"/></linearGradient>
         <g id="aeronave">
-          <path d="M0 -39 C4 -39 6 -31 6 -21 L6 -9 L34 9 L34 16 L6 9 L5 23 L15 32 L15 37 L0 33 L-15 37 L-15 32 L-5 23 L-6 9 L-34 16 L-34 9 L-6 -9 L-6 -21 C-6 -31 -4 -39 0 -39Z" fill="#e9f4ff" stroke="#101f2a" stroke-width="1.3"/>
+          <path d="M0 -39 C4 -39 6 -31 6 -21 L6 -9 L34 9 L34 16 L6 9 L5 23 L15 32 L15 37 L0 33 L-15 37 L-15 32 L-5 23 L-6 9 L-34 16 L-34 9 L-6 -9 L-6 -21 C-6 -31 -4 -39 0 -39Z" fill="currentColor" stroke="#101f2a" stroke-width="1.3"/>
           <path d="M0 -25V31" stroke="#76bce1" stroke-width="2.8"/>
           <path d="M-4 -29Q0 -33 4 -29" fill="none" stroke="#264763" stroke-width="2.8"/>
           <path d="M-32 12L-7 3M32 12L7 3" fill="none" stroke="#90b8d7" stroke-width="1.8"/>
@@ -141,17 +146,19 @@ def generar_plano(aviones, puertas, asignacion=None, estado="pendiente", anterio
       <rect x="36" y="{centro-22}" width="{ancho-72}" height="44" rx="4" fill="url(#vidrio)"/>
       <rect x="{ancho/2-125}" y="{centro-20}" width="250" height="40" rx="5" fill="#142a3b" stroke="#7f9bb2"/>
       <text x="{ancho/2}" y="{centro+5}" font-weight="bold" font-size="16" letter-spacing="3">TERMINAL PRINCIPAL</text>''')
+    svg.append(f'<rect x="102" y="{centro-19}" width="96" height="38" rx="5" fill="#204b3c" stroke="{VERDE}"/>'
+               f'<text x="150" y="{centro+5}" fill="{VERDE}" font-size="13" font-weight="bold">SALIDA · 0 m</text>')
     for j, puerta in enumerate(puertas):
-        lado = -1 if j < por_lado else 1
-        cantidad = por_lado if lado == -1 else len(puertas) - por_lado
-        paso = min(170, (ancho-64) / cantidad)
-        x = ancho/2 + (j % por_lado - (cantidad-1)/2) * paso
+        lado = -1 if puerta[2] == "norte" else 1
+        paso = 128
+        x = 150 + puerta[1] * escala
         y = centro + lado*105
         i = ocupantes.get(j)
         asignada = i is not None
-        disponible = puerta[4]
-        color = VERDE if asignada else AZUL if disponible else ROJO
-        fondo = "#173b37" if asignada else "#192c3d" if disponible else "#392b39"
+        disponible = puerta[4] == "libre"
+        conexion = puerta[4] == "conexion"
+        color = VERDE if asignada else VIOLETA if conexion else AZUL if disponible else ROJO
+        fondo = "#173b37" if asignada else "#352e52" if conexion else "#192c3d" if disponible else "#392b39"
         ancho_puesto = min(118, paso-10)
         # Pasarela y posición de estacionamiento.
         svg.append(f'''<path d="M{x-20} {centro+lado*29}v{lado*17}h20v{lado*17}" fill="none" stroke="#91a9bc" stroke-width="6" stroke-linejoin="round"/>
@@ -164,11 +171,15 @@ def generar_plano(aviones, puertas, asignacion=None, estado="pendiente", anterio
             # El tamaño cambia la silueta, no la posición ni el coste.
             svg.append(f'''<use xlink:href="#aeronave" transform="translate({x} {y}) rotate({180 if lado == -1 else 0}) scale({.59+.14*avion[3]})"/>
               <circle cx="{x+ancho_puesto/2-10}" cy="{y-32}" r="3.5" fill="{VERDE}"/>''')
-            texto, detalle = escape(avion[0]), f"{sum(avion[1:3])} pax"
+            texto, detalle = escape(avion[0]), f"{total_pasajeros(avion)} pax"
+        elif conexion:
+            svg.append(f'<use xlink:href="#aeronave" transform="translate({x} {y}) rotate({180 if lado == -1 else 0}) scale(.89)" color="{VIOLETA}"/>'
+                       f'<circle cx="{x+ancho_puesto/2-10}" cy="{y-32}" r="5" fill="{VIOLETA}"/>')
+            texto, detalle = escape(puerta[5]), "Conexión fija"
         else:
             if not disponible:
                 svg.append(f'<rect x="{x-ancho_puesto/2}" y="{y-43}" width="{ancho_puesto}" height="86" rx="7" fill="url(#bloqueo)"/>')
-            texto, detalle = ("Libre" if disponible else "Ocupada"), f"Tamaño máx. {puerta[3]}"
+            texto, detalle = ("Libre" if disponible else "Bloqueada"), f"{distancia_a_salida(puerta)} m · T{puerta[3]}"
         # Etiquetas alejadas de la terminal, sin tapar la aeronave.
         etiqueta_y = y + lado*65 - 4
         svg.append(f'''<text x="{x}" y="{etiqueta_y}" font-size="17" font-weight="bold" fill="{color}">{texto}</text>
@@ -184,7 +195,7 @@ def generar_plano(aviones, puertas, asignacion=None, estado="pendiente", anterio
             svg.append(f'''<rect x="{x}" y="{y}" width="{paso-6}" height="49" rx="6" fill="#182a39" stroke="{color_espera}" stroke-opacity=".6"/>
               <use xlink:href="#aeronave" transform="translate({x+paso*.24} {y+24}) scale({.34+.064*tamano})"/>
               <text x="{x+paso*.64}" y="{y+20}" font-size="15" font-weight="bold">{escape(nombre)}</text>
-              <text x="{x+paso*.64}" y="{y+37}" font-size="14" fill="{color_espera}">{salida+conexion} pax</text>''')
+              <text x="{x+paso*.64}" y="{y+37}" font-size="14" fill="{color_espera}">{salida+sum(conexion.values())} pax</text>''')
     return "".join(svg) + "</svg>"
 
 
@@ -202,10 +213,10 @@ def panel_vuelos(aviones, puertas, asignacion, calculado):
         texto, color = "Sin asignar", ROJO
     for i, (nombre, salida, conexion, tamano) in enumerate(aviones):
         puerta = escape(puertas[asignacion[i]][0]) if asignacion else "—"
-        filas.append(f'<tr><td>{escape(nombre)}</td><td>{salida+conexion}</td><td>{TAMANOS[tamano-1]}</td>'
-                     f'<td>{puerta}</td><td class="punto" style="--estado:{color}">{texto}</td></tr>')
+        filas.append(f'<tr><td>{escape(nombre)}</td><td>{salida+sum(conexion.values())}</td><td>{TAMANOS[tamano-1]}</td>'
+                     f'<td>{salida}</td><td>{escape(", ".join(f"{v}: {q}" for v, q in conexion.items())) or "—"}</td><td>{puerta}</td><td class="punto" style="--estado:{color}">{texto}</td></tr>')
     st.html('<div class="tabla-marco"><table class="aero-tabla vuelos"><thead><tr><th>Vuelo</th><th>Pax</th>'
-            '<th>Tamaño</th><th>Puerta</th><th>Estado</th></tr></thead><tbody>' + "".join(filas) + "</tbody></table></div>")
+            '<th>Tamaño</th><th>Salida</th><th>Escala por vuelo</th><th>Puerta</th><th>Estado</th></tr></thead><tbody>' + "".join(filas) + "</tbody></table></div>")
 
 
 def mostrar_matriz(matriz, filas, columnas, prohibitivo=None, asignacion=None, cobertura=None,
@@ -240,54 +251,60 @@ def mostrar_matriz(matriz, filas, columnas, prohibitivo=None, asignacion=None, c
 
 
 def escenario_personalizado():
-    a, b, c, d = st.columns(4, vertical_alignment="center")
-    cantidad = a.number_input("Aviones", 1, MAX_AVIONES, 12, key="aviones", persist_state="session")
-    total = b.number_input("Puertas", 1, MAX_PUERTAS, 16, key="puertas", persist_state="session")
-    semilla = c.number_input("Semilla", 0, 2**32 - 1, 2026, key="semilla", persist_state="session")
-    restricciones = d.toggle("Restricciones", True, key="restricciones", persist_state="session",
-                             help="Genera tamaños distintos y puertas ocupadas. Puede no haber solución.")
-    parametros = cantidad, total, semilla, restricciones
+    a, b, c = st.columns(3)
+    cantidad = a.number_input("Aviones de llegada", 1, MAX_AVIONES, 12, key="aviones")
+    total = b.number_input("Puertas totales", 1, MAX_PUERTAS, 16, key="puertas")
+    semilla = c.number_input("Semilla", 0, 2**32 - 1, 2026, key="semilla")
+    a, b, c = st.columns(3)
+    if estado.get("conexiones", 0) > total:
+        estado.conexiones = total
+    conexiones = a.number_input("Vuelos de conexión", 0, total, min(2, total), key="conexiones")
+    if estado.get("bloqueadas", 0) > total-conexiones:
+        estado.bloqueadas = total-conexiones
+    bloqueadas = b.number_input("Puertas bloqueadas", 0, total-conexiones, min(1, total-conexiones), key="bloqueadas")
+    restricciones = c.toggle("Tamaños diferentes", True, key="restricciones")
+    parametros = cantidad, total, conexiones, bloqueadas, semilla, restricciones
     if parametros != estado.get("parametros"):
         estado.parametros = parametros
         estado.ediciones.pop(PERSONALIZADO, None)
-    return generar_datos(cantidad, total, Random(semilla), restricciones)
+    return generar_datos_conexiones(cantidad, total, conexiones, bloqueadas, Random(semilla), restricciones)
 
 
 def editar_datos(nombre, aviones, puertas):
-    with st.expander("Editar aviones y puertas"):
-        st.caption("Tamaño 1 pequeño, 2 mediano y 3 grande. Desmarca Disponible para ocupar una puerta.")
+    with st.expander("Editar pasajeros y tamaños"):
+        st.caption("Las puertas de conexión son fijas. Para cambiar el número de conexiones o puertas, usa Personalizado.")
+        vuelos = list(destinos_conexion(aviones, puertas))
         pasajeros = st.column_config.NumberColumn(min_value=0, max_value=1000, step=1, required=True)
-        metros = st.column_config.NumberColumn(min_value=0, max_value=10000, step=1, required=True)
         tamano = st.column_config.SelectboxColumn(options=[1, 2, 3], required=True)
         with st.form(f"edicion_{estado.revision_escenario}", border=False):
-            a, b = st.columns(2)
-            a.markdown("**Aviones · pasajeros**")
-            tabla_a = a.data_editor(
-                pd.DataFrame(aviones, columns=["Avión", "Salida", "Conexión", "Tamaño"]),
+            tabla_a = st.data_editor(
+                pd.DataFrame([[a[0], a[1], *[a[2].get(v, 0) for v in vuelos], a[3]] for a in aviones],
+                             columns=["Avión", "Salida", *vuelos, "Tamaño"]),
                 disabled=["Avión"], hide_index=True,
-                column_config={"Salida": pasajeros, "Conexión": pasajeros, "Tamaño": tamano},
+                column_config={"Salida": pasajeros, **{v: pasajeros for v in vuelos}, "Tamaño": tamano},
             )
-            b.markdown("**Puertas · distancias en metros**")
-            tabla_p = b.data_editor(
-                pd.DataFrame(puertas, columns=["Puerta", "Salida", "Conexión", "Máximo", "Disponible"]),
-                disabled=["Puerta"], hide_index=True,
-                column_config={"Salida": metros, "Conexión": metros, "Máximo": tamano,
-                               "Disponible": st.column_config.CheckboxColumn(required=True)},
+            tabla_p = st.data_editor(
+                pd.DataFrame(puertas, columns=["Puerta", "Posición (m)", "Lado", "Máximo", "Estado", "Vuelo fijo"]),
+                disabled=["Puerta", "Posición (m)", "Lado", "Estado", "Vuelo fijo"], hide_index=True,
+                column_config={"Máximo": tamano},
             )
-            with st.container(horizontal=True):
-                aplicar = st.form_submit_button("Aplicar cambios")
-                restaurar = st.form_submit_button("Restaurar datos originales", disabled=nombre not in estado.ediciones)
+            aplicar = st.form_submit_button("Aplicar cambios")
+            restaurar = st.form_submit_button("Restaurar datos originales", disabled=nombre not in estado.ediciones)
         if restaurar:
-            estado.ediciones.pop(nombre)
+            estado.ediciones.pop(nombre, None)
             st.rerun()
         if aplicar:
-            nuevos = tabla_a.values.tolist(), tabla_p.values.tolist()
-            error = validar_datos(*nuevos)
-            if error:
-                st.error(error)
-            elif nuevos != (aviones, puertas):
-                estado.ediciones[nombre] = nuevos
-                st.rerun()
+            try:
+                nuevos_aviones = [[f[0], int(f[1]), {v: int(f[k+2]) for k, v in enumerate(vuelos) if f[k+2]}, int(f[-1])]
+                                 for f in tabla_a.values.tolist()]
+                nuevas_puertas = [[*p[:3], int(f[3]), *p[4:]] for p, f in zip(puertas, tabla_p.values.tolist())]
+                destinos_conexion(nuevos_aviones, nuevas_puertas)
+            except (TypeError, ValueError, OverflowError) as error:
+                st.error(f"Datos no válidos: {error}")
+            else:
+                if (nuevos_aviones, nuevas_puertas) != (aviones, puertas):
+                    estado.ediciones[nombre] = nuevos_aviones, nuevas_puertas
+                    st.rerun()
 
 
 def fila_resultado(nombre, coste, tiempo, mensaje, optimo):
@@ -378,14 +395,14 @@ def reto_manual(aviones, puertas, problema):
         columnas = st.columns(min(len(aviones), 4))
         for i, avion in enumerate(aviones):
             eleccion = columnas[i % 4].selectbox(
-                f"{avion[0]} · {sum(avion[1:3])} pax · {TAMANOS[avion[3]-1]}", range(len(puertas)),
+                f"{avion[0]} · {total_pasajeros(avion)} pax · {TAMANOS[avion[3]-1]}", [j for j, p in enumerate(puertas) if p[4] == "libre"],
                 index=None, placeholder="Elige una puerta",
                 format_func=lambda j: puertas[j][0], key=f"manual_{estado.revision_escenario}_{i}",
             )
             elecciones.append(eleccion)
         if None in elecciones:
             return
-        _, coste, errores = validar_manual(aviones, puertas, elecciones)
+        _, coste, errores = validar_manual_conexiones(aviones, puertas, elecciones)
         if errores:
             st.error(" ".join(errores))
             return
@@ -411,14 +428,14 @@ def reto_manual(aviones, puertas, problema):
 
 def simulacion():
     estado.setdefault("ediciones", {})
-    ejemplos = escenarios_web()
+    ejemplos = escenarios_web_conexiones()
     escenario, vista, accion = st.columns([4.3, 3.8, 2], vertical_alignment="center")
     nombre = escenario.segmented_control("Escenario", [*ejemplos, PERSONALIZADO], default=next(iter(ejemplos)),
                                          required=True, key="escenario", persist_state="session", label_visibility="collapsed")
     originales = escenario_personalizado() if nombre == PERSONALIZADO else ejemplos[nombre]
     aviones, puertas = estado.ediciones.get(nombre, originales)
-    pasajeros = sum(a[1] + a[2] for a in aviones)
-    matriz, indices, prohibitivo = preparar_matriz(aviones, puertas)
+    pasajeros = sum(total_pasajeros(a) for a in aviones)
+    matriz, indices, prohibitivo = preparar_matriz_conexiones(aviones, puertas)
     problema = matriz, indices, len(aviones), prohibitivo
     suficientes = len(indices) >= len(aviones)
 
@@ -456,7 +473,7 @@ def simulacion():
     else:
         vista.caption("Se compararán Greedy, fuerza bruta y el método húngaro.")
 
-    etiquetas = [("Libre", AZUL), ("Ocupada", ROJO)]
+    etiquetas = [("Libre", AZUL), ("Bloqueada", ROJO), ("Conexión fija", VIOLETA)]
     asignados = len(asignacion) if asignacion else 0
     if asignacion:
         etiquetas.append(("Asignada", VERDE))
@@ -466,7 +483,7 @@ def simulacion():
         etiquetas.append(("Pendiente", AMBAR) if situacion == "pendiente" else ("Sin asignar", ROJO))
     st.html(f"""<div class="indicadores"><span>Aviones <b>{len(aviones)}</b></span>
         <span>Puertas libres al inicio <b>{len(indices)} / {len(puertas)}</b></span>
-        <span>Pasajeros <b>{cifra(pasajeros)}</b></span>
+        <span>Pasajeros <b>{cifra(pasajeros)}</b></span><span>En conexión <b>{cifra(sum(total_conexiones(a) for a in aviones))}</b></span>
         <span>Asignados <b>{asignados}</b></span>{leyenda(*etiquetas)}</div>""")
     plano = generar_plano(aviones, puertas, asignacion, situacion, anterior)
     with st.container(horizontal=True, horizontal_alignment="center"):
@@ -480,28 +497,40 @@ def simulacion():
         columnas = [puertas[j][0] for j in indices]
         parejas = [indices.index(j) for j in asignacion] if asignacion else None
         mostrar_matriz(matriz, filas, columnas, prohibitivo, parejas)
-        st.caption("Coste en pasajero-metros = pasajeros de salida × distancia a la salida + pasajeros en conexión "
-                   f"× distancia a conexiones. X indica tamaño incompatible (M = {prohibitivo}).")
+        st.caption("Coste en pasajero-metros = pasajeros de salida × distancia a la salida + suma de pasajeros por vuelo de conexión "
+                   f"× distancia a su puerta fija. X indica tamaño incompatible (M = {prohibitivo}).")
         if len(indices) > len(aviones):
             st.caption("Las filas ficticias de coste cero representan las puertas sobrantes.")
     else:
         st.caption("No hay puertas disponibles para formar la matriz.")
+    if asignacion:
+        with st.expander("¿Cómo se calcula el coste de cada avión?"):
+            destinos = destinos_conexion(aviones, puertas)
+            from datos import distancia_entre_puertas
+            filas_coste = []
+            for avion, j in zip(aviones, asignacion):
+                puerta = puertas[j]
+                destinos_vuelo = [("Salida", avion[1], distancia_a_salida(puerta))]
+                destinos_vuelo += [(v, q, distancia_entre_puertas(puerta, destinos[v])) for v, q in avion[2].items()]
+                for destino, cantidad, metros in destinos_vuelo:
+                    filas_coste.append([avion[0], puerta[0], destino, cantidad, metros, cantidad*metros])
+            st.dataframe(pd.DataFrame(filas_coste, columns=["Avión", "Puerta", "Destino", "Pasajeros", "Metros", "Coste"]), hide_index=True)
     st.subheader("Panel de vuelos")
     panel_vuelos(aviones, puertas, asignacion, situacion != "pendiente")
     editar_datos(nombre, aviones, puertas)
-    if suficientes and max(len(aviones), len(puertas)) <= 8:
+    if suficientes and max(len(aviones), len(indices)) <= 8:
         reto_manual(aviones, puertas, problema)
 
 
 def explicar_hungaro():
     st.header("Método húngaro")
     ejemplo, selector, anterior, siguiente = st.columns([2, 2.5, 1, 1], vertical_alignment="bottom")
-    nombre = ejemplo.selectbox("Ejemplo", ["Matriz matemática 3 × 3", escenarios[0][0]])
+    nombre = ejemplo.selectbox("Ejemplo", ["Matriz matemática 3 × 3", "Ejemplo matemático"])
     filas, columnas = ["A", "B", "C"], ["1", "2", "3"]
-    if nombre == escenarios[0][0]:
-        aviones, puertas = escenarios[0][1:]
-        matriz, _, _ = preparar_matriz(aviones, puertas)
-        filas, columnas = [a[0] for a in aviones], [p[0] for p in puertas]
+    if nombre == "Ejemplo matemático":
+        aviones, puertas = escenarios_web_conexiones()[nombre]
+        matriz, indices, _ = preparar_matriz_conexiones(aviones, puertas)
+        filas, columnas = [a[0] for a in aviones], [puertas[j][0] for j in indices]
     else:
         matriz = [[4, 1, 3], [2, 0, 5], [3, 2, 2]]
     pasos = []
@@ -594,7 +623,7 @@ def eficiencia():
 | Greedy | O(n²) | O(n) |
 | Método húngaro | O(n⁴) | O(n²) |
 """)
-    n = len(preparar_matriz(*escenarios_web()["Hora punta"])[0])
+    n = len(preparar_matriz_conexiones(*escenarios_web_conexiones()["Hora punta"])[0])
     st.caption(f"Fuerza bruta evalúa n! permutaciones. Con las {n} filas de Hora punta serían "
                f"{cifra(factorial(n))}. Por eso se omite si n supera {LIMITE_FUERZA_BRUTA}.")
 

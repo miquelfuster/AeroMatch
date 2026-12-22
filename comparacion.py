@@ -2,7 +2,8 @@ from math import factorial
 from random import Random
 
 from algoritmos import LIMITE_FUERZA_BRUTA, algoritmos_disponibles, resolver_asignacion
-from datos import calcular_matriz_costes, escenarios, generar_datos, preparar_matriz
+from datos import (generar_datos_conexiones, matriz_rectangular_conexiones,
+                   escenarios_web_conexiones, escenarios_limite, preparar_matriz_conexiones)
 
 
 SEMILLAS = [2026, 2027, 2028]
@@ -13,8 +14,8 @@ TAMANOS_EXPERIMENTO = (3, 5, 7, 8, 10, 20, 50, 100)
 def generar_matriz(n, semilla):
     # Cada par genera su propia secuencia, independientemente del recorrido.
     generador = Random(f"{semilla}:{n}")
-    aviones, puertas = generar_datos(n, n, generador)
-    return calcular_matriz_costes(aviones, puertas)
+    aviones, puertas = generar_datos_conexiones(n, n+2, 2, 0, generador)
+    return matriz_rectangular_conexiones(aviones, puertas)
 
 
 def porcentaje(diferencia, base):
@@ -81,8 +82,8 @@ def comparar(semilla):
 
 
 def resultados_con_restricciones(repeticiones=REPETICIONES):
-    for nombre, aviones, puertas in escenarios[1:]:
-        matriz, indices_puertas, prohibitivo = preparar_matriz(aviones, puertas)
+    for nombre, (aviones, puertas) in escenarios_web_conexiones().items():
+        matriz, indices_puertas, prohibitivo = preparar_matriz_conexiones(aviones, puertas)
         resultados = resolver_varios(matriz, indices_puertas, len(aviones), prohibitivo, repeticiones)
         yield nombre, len(aviones), len(indices_puertas), validar_optimo(resultados), resumir(resultados)
 

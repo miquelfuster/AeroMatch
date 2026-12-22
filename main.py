@@ -1,9 +1,9 @@
 from comparacion import calcular_brecha, porcentaje, resolver_varios, validar_optimo
-from datos import escenarios, preparar_matriz
+from datos import escenarios_web_conexiones, escenarios_limite, preparar_matriz_conexiones
 
 
 def mostrar_escenario(nombre, aviones, puertas):
-    matriz, indices_puertas, prohibitivo = preparar_matriz(aviones, puertas)
+    matriz, indices_puertas, prohibitivo = preparar_matriz_conexiones(aviones, puertas)
     print(f"\n{nombre}")
     print("Matriz de costes (pasajero-metros, X = incompatible)")
     print("Avión", *(puertas[indice][0] for indice in indices_puertas), sep="\t")
@@ -31,5 +31,7 @@ def mostrar_escenario(nombre, aviones, puertas):
 
 
 if __name__ == "__main__":
-    for escenario in escenarios:
+    for nombre, (aviones, puertas) in escenarios_web_conexiones().items():
+        mostrar_escenario(nombre, aviones, puertas)
+    for escenario in escenarios_limite():
         mostrar_escenario(*escenario)

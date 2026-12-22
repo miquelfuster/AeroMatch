@@ -1,10 +1,10 @@
 # AeroMatch
 
-AeroMatch es una práctica de Estructura de Datos y Algoritmos II de segundo curso de Ingeniería Matemática en la Universidad Alfonso X el Sabio. Usa datos simulados para asignar aviones a puertas de embarque y minimizar la distancia total recorrida por los pasajeros.
+Práctica de Estructura de Datos y Algoritmos II de segundo curso de Ingeniería Matemática (UAX). El programa asigna aviones que aterrizan a puertas disponibles para minimizar el recorrido total de sus pasajeros. Tras la exposición inicial, el modelo se amplió para considerar vuelos de conexión concretos, en lugar de una zona común de escalas.
 
 ## Instalación y ejecución
 
-Con Python 3.12, ejecuta estos comandos en PowerShell desde la carpeta `AeroMatch`. El entorno se crea en una carpeta contigua.
+Con Python 3.12, ejecuta desde la carpeta del proyecto:
 
 ```powershell
 py -3.12 -m venv ..\AeroMatch-venv
@@ -12,45 +12,64 @@ py -3.12 -m venv ..\AeroMatch-venv
 ..\AeroMatch-venv\Scripts\python.exe -B -m streamlit run app.py
 ```
 
-Abre la dirección que indica Streamlit en la terminal, normalmente [localhost:8501](http://127.0.0.1:8501). Si el entorno ya está preparado, basta con el último comando.
+En Linux/macOS utiliza `python3.12 -m venv ../AeroMatch-venv` y `../AeroMatch-venv/bin/python`. Abre la dirección que indica Streamlit, normalmente http://localhost:8501.
 
-En Linux o macOS, crea el entorno con `python3.12 -m venv ../AeroMatch-venv` y usa `../AeroMatch-venv/bin/python` para instalar las dependencias y ejecutar la aplicación.
+Los programas de terminal no requieren dependencias externas:
 
-## Pruebas y ejecución por terminal
-
-```powershell
-..\AeroMatch-venv\Scripts\python.exe -B pruebas.py
-..\AeroMatch-venv\Scripts\python.exe -B main.py
-..\AeroMatch-venv\Scripts\python.exe -B comparacion.py
+```text
+python pruebas.py
+python main.py
+python comparacion.py
 ```
 
-`pruebas.py` verifica los costes, las restricciones, la traza del método húngaro y las 19 683 matrices ternarias de orden 3. `main.py` resuelve siete escenarios de ejemplo. `comparacion.py` mide los tiempos de los algoritmos en matrices reproducibles.
+## Modelo
 
-## Modelo de asignación
+Los vuelos de conexión ya están estacionados en puertas fijas. Cada avión de llegada puede transportar pasajeros que salen del aeropuerto y otros que deben tomar uno o varios vuelos de conexión. Cada puerta libre recibe como máximo un avión compatible con su tamaño (1, 2 o 3). Las puertas bloqueadas y las de conexión quedan fuera de la asignación.
 
-Cada avión recibe una puerta disponible y compatible con su tamaño. Cada puerta admite como máximo un avión. El coste de asignar el avión `i` a la puerta `j` se mide en pasajero-metros.
+En el plano esquemático, el pasillo tiene la salida en la posición 0 y cada puerta está a 30 m del pasillo. Si una puerta está en posición x, la distancia a la salida es 30+x. Entre puertas distintas en posiciones x e y, la distancia por el pasillo es 60+|x-y|. Los datos no corresponden a un aeropuerto real.
+
+Para asignar el avión i a la puerta j se calcula el coste en pasajero-metros:
 
 ```text
 C[i][j] = pasajeros_salida[i] * distancia_salida[j]
-        + pasajeros_conexion[i] * distancia_conexion[j]
+        + suma(pasajeros_conexion[i][k] * distancia_entre_puertas[j][k])
 ```
 
-El objetivo es minimizar la suma de esos costes. Se excluyen las puertas ocupadas. Si sobran puertas, se añaden filas ficticias de coste cero para obtener una matriz cuadrada. Una pareja incompatible se marca con `X` y recibe un coste mayor que el de cualquier asignación válida completa.
+Los dos tipos de pasajeros tienen el mismo peso. Se busca minimizar la suma de costes. Si sobran puertas libres, se añaden filas ficticias de coste cero hasta formar una matriz cuadrada. Un emparejamiento incompatible recibe M = n * Cmax + 1, mayor que el coste total de cualquier solución válida, y se verifica al terminar.
 
-| Algoritmo | Procedimiento | Tiempo en el peor caso | Espacio auxiliar sin traza |
+## Algoritmos
+
+| Algoritmo | Idea | Tiempo (peor caso) | Espacio auxiliar sin traza |
 |---|---|---|---|
-| Fuerza bruta | Enumera las permutaciones y elige la de menor coste. | O(n · n!) | O(n) |
-| Greedy | Para cada avión en orden, elige la puerta libre de menor coste en la matriz. | O(n²) | O(n) |
-| Método húngaro | Reduce filas y columnas, empareja ceros por caminos aumentantes y ajusta la matriz a partir de una cobertura mínima. | O(n⁴) | O(n²) |
+| Greedy | Elige la puerta libre más barata para cada avión en orden. | O(n²) | O(n) |
+| Fuerza bruta | Enumera permutaciones y busca el coste mínimo. | O(n · n!) | O(n) |
+| Método húngaro | Reduce filas y columnas, empareja ceros y ajusta la matriz a partir de una cobertura mínima. | O(n⁴) | O(n²) |
 
-`n` es el orden de la matriz cuadrada. La cota del método húngaro se obtiene con hasta `n` aumentos y O(n) búsquedas y ajustes de O(n²) entre aumentos.
+n es el número de puertas libres (orden de la matriz cuando existen suficientes puertas). La implementación concreta del método húngaro puede realizar O(n) búsquedas y ajustes de O(n²) entre aumentos y hasta n aumentos. Se conserva la implementación utilizada en la exposición.
 
-## Simulador y límites
+## Resultados reproducibles
 
-El simulador permite comparar asignaciones en el plano y consultar la matriz y los vuelos. También incluye un reto manual para escenarios pequeños. Los otros dos apartados presentan la traza del método húngaro y comparan los tiempos medidos.
+| Escenario | Llegadas / puertas totales | Greedy | Fuerza bruta | Húngaro |
+|---|---:|---:|---:|---:|
+| Ejemplo matemático | 2 / 4 | 28 500 | 27 500 | 27 500 |
+| Hora punta (semilla 2042) | 16 / 20 | No viable | Omitida | 645 180 |
+| Comparación completa (semilla 2036) | 7 / 10 | 136 950 | 133 950 | 133 950 |
 
-El plano es esquemático. El modelo usa distancias fijas y restricciones de tamaño y disponibilidad. Si faltan puertas compatibles, puede no existir una asignación válida. Greedy puede bloquearse aunque exista una solución. La fuerza bruta se omite cuando la matriz supera ocho filas, incluidas las ficticias.
+Costes en pasajero-metros. En el ejemplo, Greedy asigna A a G1 y B a G2. Los métodos exactos intercambian ambas puertas y reducen el recorrido en 1 000 pasajero-metros (3,51 % respecto a Greedy).
+
+La fuerza bruta se omite si la matriz supera ocho filas, incluidas las ficticias. Greedy puede bloquearse aunque exista solución. La comparación experimental usa semillas 2026–2028, matrices sin incompatibilidades y dos vuelos fijos; mide la mediana de cinco ejecuciones independientes de cada algoritmo. Los tiempos dependen del equipo.
+
+## Interfaz y límites
+
+- Simulador: plano con salida, llegadas, conexiones fijas y puertas bloqueadas; comparación de los tres métodos, matriz y detalle del cálculo por destino.
+- Escenario personalizado: número de llegadas, puertas, conexiones fijas, bloqueadas, semilla y tamaños. Se pueden editar pasajeros y tamaños y hacer asignaciones manuales en casos pequeños.
+- Método húngaro: explicación paso a paso con matrices y ceros independientes.
+- Eficiencia: comparación de tiempos, costes y complejidad.
+
+El proyecto no planifica horarios, retrasos ni despegues, ni tiene en cuenta a quienes llegan desde fuera del aeropuerto para embarcar. Los vuelos de conexión no se reasignan, pues eso cambiaría el tipo de problema matemático.
+
+`pruebas.py` conserva la regresión del modelo presentado y comprueba la generación de 120 escenarios nuevos frente a permutaciones independientes, así como las 19 683 matrices ternarias de orden 3, restricciones, traza del húngaro, empates y validación de datos.
 
 ## Asistencia en el desarrollo
 
-El desarrollo y la revisión contaron con asistencia de Codex y otras herramientas de apoyo. El plano y dos escenarios reproducibles se adaptaron a partir del código de referencia aportado para la práctica.
+El desarrollo y revisión contaron con asistencia de Codex y otras herramientas de apoyo. El plano y dos escenarios reproducibles se adaptaron a partir del código de referencia aportado para la práctica.
